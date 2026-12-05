@@ -1,179 +1,54 @@
-require("dotenv").config();
+"use strict";
 
-const fs = require("fs");
-const path = require("path");
-const db = require("./turso");
+// Historical maintenance only. The compact frontend cache is NOT a backup.
+const fs = require("node:fs");
+const { encodeSnapshotJson } = require("./utils/snapshotCompression");
 
-const HISTORY_FILE = path.join(
-    __dirname,
-    "..",
-    "frontend",
-    "data",
-    "estimated-price-history.json"
-);
-
-const BATCH_SIZE = 100;
-
-async function main() {
-
-    console.log("======================================");
-    console.log("BACKFILL SNAPSHOTS COMPLETS VERS TURSO");
-    console.log("======================================");
-
-    if (!fs.existsSync(HISTORY_FILE)) {
-        throw new Error(
-            `Fichier introuvable : ${HISTORY_FILE}`
-        );
-    }
-
-    const history = JSON.parse(
-        fs.readFileSync(HISTORY_FILE, "utf8")
-    );
-
-    if (!Array.isArray(history)) {
-        throw new Error(
-            "estimated-price-history.json n'est pas un tableau."
-        );
-    }
-
-    console.log("");
-    console.log(
-        `${history.length} snapshots trouvés dans le JSON.`
-    );
-
-    const statements = [];
-
-    for (const row of history) {
-
-        if (
-            row.cardId === null ||
-            row.cardId === undefined ||
-            !row.date
-        ) {
-            continue;
+function prepareBackfill(history) {
+    if (!Array.isArray(history) || !history.length) throw new Error("Source vide ou invalide.");
+    const seen = new Set();
+    return history.map(row => {
+        if (!row || row.cardId == null || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
+            typeof row.pricingModel !== "string" || !row.pricingModel ||
+            !row.estimatedByCondition || typeof row.estimatedByCondition !== "object" ||
+            Array.isArray(row.estimatedByCondition) ||
+            !(row.ratioByCondition || row.reliableObservedByCondition ||
+              row.bayesianWeights || row.nmBayesianWeights || row.gradeModelSource)) {
+            throw new Error("Source non reconnue comme snapshot complet. Cache frontend interdit. Aucun backfill effectué.");
         }
-
-        statements.push({
-            sql: `
-                UPDATE estimated_price_history
-
-                SET snapshot_json = ?
-
-                WHERE card_id = ?
-                  AND date = ?
-            `,
-
-            args: [
-                JSON.stringify(row),
-                String(row.cardId),
-                String(row.date)
-            ]
-        });
-    }
-
-    console.log(
-        `${statements.length} snapshots à sauvegarder dans Turso.`
-    );
-
-    console.log("");
-
-    for (
-        let i = 0;
-        i < statements.length;
-        i += BATCH_SIZE
-    ) {
-
-        const chunk = statements.slice(
-            i,
-            i + BATCH_SIZE
-        );
-
-        await db.batch(
-            chunk,
-            "write"
-        );
-
-        const done = Math.min(
-            i + BATCH_SIZE,
-            statements.length
-        );
-
-        if (
-            done % 1000 === 0 ||
-            done === statements.length
-        ) {
-            console.log(
-                `Snapshots : ${done}/${statements.length}`
-            );
-        }
-    }
-
-    console.log("");
-    console.log("Validation...");
-
-    const totalResult = await db.execute(`
-        SELECT COUNT(*) AS count
-        FROM estimated_price_history
-    `);
-
-    const snapshotResult = await db.execute(`
-        SELECT COUNT(*) AS count
-        FROM estimated_price_history
-        WHERE snapshot_json IS NOT NULL
-          AND snapshot_json <> ''
-    `);
-
-    const totalRows =
-        Number(totalResult.rows[0]?.count || 0);
-
-    const snapshotRows =
-        Number(snapshotResult.rows[0]?.count || 0);
-
-    console.log("");
-    console.log(
-        `Lignes Turso       : ${totalRows}`
-    );
-
-    console.log(
-        `Snapshots complets : ${snapshotRows}`
-    );
-
-    console.log(
-        `Source JSON        : ${statements.length}`
-    );
-
-    console.log("");
-
-    if (
-        totalRows !== statements.length ||
-        snapshotRows !== statements.length
-    ) {
-
-        throw new Error(
-            "Validation incorrecte : tous les snapshots n'ont pas été sauvegardés."
-        );
-    }
-
-    console.log(
-        "✅ Les snapshots complets sont maintenant sauvegardés dans Turso."
-    );
-
-    console.log(
-        "✅ estimated-price-history.json peut ensuite être compacté sans perte d'information."
-    );
+        const key = JSON.stringify([String(row.cardId), row.date]);
+        if (seen.has(key)) throw new Error("Doublon dans la source : " + key);
+        seen.add(key);
+        return {
+            sql: `UPDATE estimated_price_history SET snapshot_json = ?
+                  WHERE card_id = ? AND date = ?
+                    AND (snapshot_json IS NULL OR snapshot_json = '')`,
+            args: [encodeSnapshotJson(JSON.stringify(row)), String(row.cardId), row.date]
+        };
+    });
 }
 
-main()
-    .then(() => {
-        console.log("");
-        console.log("Backfill terminé.");
-        process.exit(0);
-    })
-    .catch(error => {
-        console.error("");
-        console.error("❌ Erreur :");
-        console.error(
-            error.message || error
-        );
-        process.exit(1);
-    });
+async function main() {
+    const args = process.argv.slice(2);
+    if (args.length !== 3 || args[0] !== "--source" || args[2] !== "--apply") {
+        throw new Error("Maintenance manuelle uniquement : --source <backup-complet.json> --apply. Ne jamais utiliser le cache frontend.");
+    }
+    const statements = prepareBackfill(JSON.parse(fs.readFileSync(args[1], "utf8")));
+    const db = require("./turso");
+    let written = 0;
+    try {
+        for (let i = 0; i < statements.length; i += 100) {
+            const results = await db.batch(statements.slice(i, i + 100), "write");
+            written += results.reduce((n, r) => n + Number(r.rowsAffected), 0);
+        }
+        console.log(`Snapshots manquants complétés : ${written}. Snapshots existants préservés ; ${statements.length - written} lignes ignorées.`);
+    } finally {
+        db.close();
+    }
+}
+
+if (require.main === module) main().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});
+module.exports = { prepareBackfill };

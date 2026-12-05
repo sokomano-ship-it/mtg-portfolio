@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 
 const turso = require("./turso");
+const { readHistorySnapshot } = require("./utils/snapshotCompression");
 
 const ROOT = path.join(
     __dirname,
@@ -40,19 +41,11 @@ async function main() {
 
     for (const row of result.rows) {
 
-        let snapshot = null;
-
-        if (row.snapshot_json) {
-            try {
-                snapshot =
-                    JSON.parse(
-                        String(
-                            row.snapshot_json
-                        )
-                    );
-            } catch {
-                snapshot = null;
-            }
+        let snapshot;
+        try {
+            snapshot = readHistorySnapshot(row.snapshot_json);
+        } catch (error) {
+            throw new Error(`Snapshot estimé illisible : ${row.card_id} / ${row.date}`, { cause: error });
         }
 
         history.push({

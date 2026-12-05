@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 
 const db = require("./turso");
+const { encodeSnapshotJson } = require("./utils/snapshotCompression");
 
 const SIMULATION_PATH = path.join(
     __dirname,
@@ -270,9 +271,7 @@ async function saveSnapshotsToTurso(
                     card.referenceMarketAnchorPrice
                 ),
 
-                JSON.stringify(
-                    fullSnapshot
-                )
+                encodeSnapshotJson(JSON.stringify(fullSnapshot))
             ]
         };
     });
