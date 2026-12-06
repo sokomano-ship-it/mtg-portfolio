@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T13:04:10.766Z",
+  "generatedAt": "2026-12-06T14:09:32.743Z",
   "investmentAnalysis": [
     {
       "id": 1451,
@@ -12337,7 +12337,7 @@
       "perf365d": null,
       "confidence": 74,
       "observationDaysCount": 3,
-      "pricingModel": "edition_observed_condition_ratio",
+      "pricingModel": "edition_fallback_condition_ratio",
       "gradeModelSource": "anchor + 3 observation day(s) + trained card ratios"
     },
     {
