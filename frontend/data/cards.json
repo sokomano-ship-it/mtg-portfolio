@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T14:09:32.743Z",
+  "generatedAt": "2026-12-06T15:04:49.952Z",
   "cards": [
     {
       "id": 4077,
@@ -213112,7 +213112,7 @@
       "avg30": 30.26,
       "prixEtat": 5.86,
       "estimatedPrice": 9.65,
-      "baseEstimatedPrice": 20.72,
+      "baseEstimatedPrice": 3.25,
       "estimatedByCondition": {
         "NM": 11.2,
         "EX": 9.65,
@@ -213177,12 +213177,12 @@
       },
       "observationDaysCount": 3,
       "observationRowsCount": 18,
-      "pricingModel": "edition_fallback_condition_ratio",
+      "pricingModel": "edition_observed_condition_ratio",
       "pricingConfidence": 74,
-      "pricingRatio": 0.65,
-      "pricingObservationCount": 0,
+      "pricingRatio": 0.1021,
+      "pricingObservationCount": 3,
       "marketAnchorPrice": 31.87,
-      "referenceMarketAnchorPrice": null,
+      "referenceMarketAnchorPrice": 31.87,
       "marketReferenceType": "same_card_different_printing_proxy",
       "marketReferenceRole": "evolution_only",
       "usesExternalReference": true,
@@ -213190,7 +213190,7 @@
       "referenceEdition": "Legends",
       "referenceLanguage": "English",
       "referenceVersion": null,
-      "referenceCardFound": false
+      "referenceCardFound": true
     },
     {
       "id": 4153,
