@@ -14,7 +14,10 @@ const prices=[
   {...whale,id:"p1",condition:"NM",observationDate:"2026-06-01",observedMinPrice:12.5},
   {...whale,id:"p2",condition:"EX",observationDate:"2026-07-01",observedMinPrice:10}
 ];
-function page(file) {
+function page(file, options={}) {
+  const cards=options.cards||[whale,sol];
+  const priceRows=options.prices||prices;
+  let storedStocks=(options.stocks||samples).map(s=>({...s}));
   const html=fs.readFileSync(path.join(__dirname,"../../frontend",file),"utf8");
   const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
   const elements=new Map(),posts=[];
@@ -24,23 +27,27 @@ function page(file) {
     return elements.get(id);
   }
   const ctx=vm.createContext({console:{log(){}},URL,Intl,Date,Map,Set,
-    document:{getElementById:element,createElement:()=>({})},
+    document:{getElementById:element,createElement:()=>({appendChild(){},setAttribute(){},addEventListener(){}})},
     localStorage:{getItem:()=>null,setItem(){}},confirm:()=>true,
     fetch:async (url,opts)=>{
       let data;
-      if(String(url).endsWith("cards.json"))data={cards:[whale,sol]};
-      else if(String(url).endsWith("watchlist.json"))data={watchlistCards:[whale,sol]};
+      if(String(url).endsWith("cards.json"))data={cards};
+      else if(String(url).endsWith("watchlist.json"))data={watchlistCards:cards};
       else if(String(url).includes("stock=1")){
-        if(opts.method==="GET")data={ok:true,stocks:samples.map(s=>({...s}))};
+        if(opts.method==="GET")data={ok:true,stocks:storedStocks.map(s=>({...s}))};
         else{
           const b=JSON.parse(opts.body);posts.push(b);
-          if(b.type==="save")data={ok:true,stock:b};
+          if(b.type==="save"){
+            storedStocks=storedStocks.filter(s=>s.nomCarte!==b.nomCarte||s.edition!==b.edition||s.observationDate!==b.observationDate);
+            storedStocks.push({...b});
+            data={ok:true,stock:b};
+          }
           if(b.type==="delete")data={ok:true};
           if(b.type==="trend")data={ok:true,trend:[{date:"2026-06-01",price:13},{date:"2026-10-03",price:25}]};
         }
       } else {
         if(opts.method!=="GET")throw new Error("Unexpected price write");
-        data={ok:true,observations:prices,trackedCards:[]};
+        data={ok:true,observations:priceRows,trackedCards:[]};
       }
       return {ok:true,status:200,json:async()=>data,text:async()=>JSON.stringify(data)};
     }
@@ -52,16 +59,17 @@ test("admin stock only accepts zero, prioritized >=30 days, no pricing write",as
   const p=page("admin.html");
   await p.run("loadPortfolio()");
   await p.run("loadData()");
-  p.run("fillCardFields(allSelectableCards.find(c=>c.nomCarte==='Great Whale'))");
+  p.element("stockCardSearch").value="Great Whale — Urza's Saga";
+  p.run("handleStockSearchInput()");
   p.element("stockCount").value="0";
   await p.run("saveSelectedStock()");
   assert.equal(p.posts[0].availableCount,0);
   assert.equal(p.posts[0].type,"save");
   assert.equal(p.run("stockRows(currentStockCard())[0].availableCount"),0);
   await p.run("loadStockPriority()");
-  assert.equal(p.run("randomCards.length"),1);
-  assert.equal(p.run("randomCards[0].nomCarte"),"Sol Ring");
-  p.element("random-stock-0").value="30";
+  assert.equal(p.run("stockCards.length"),1);
+  assert.equal(p.run("stockCards[0].nomCarte"),"Sol Ring");
+  p.element("stock-quantity-0").value="30";
   await p.run("saveQuickStock(0)");
   assert.equal(p.posts[1].availableCount,30);
   assert.equal(p.posts[1].nomCarte,"Sol Ring");
@@ -98,4 +106,66 @@ test("stock-only card and zero baseline are supported, never invent missing obse
   assert.equal(p.element("summaryStockChange").textContent,"+10 ex.");
   assert.match(p.element("obsBody").innerHTML,/0<\/strong>/);
   assert.match(p.element("chartBox").innerHTML,/0 exemplaires/);
+});
+
+test("price queue stays independent, all prices including <=5 and original three slots",async()=>{
+  const low={...whale,nomCarte:"Low reobserved",cardmarketId:999,trendPrice:2};
+  const cheap={...whale,nomCarte:"Cheap new",cardmarketId:998,trendPrice:0.5};
+  const manual={...whale,nomCarte:"No trend",cardmarketId:null,trendPrice:0};
+  const p=page("admin.html",{cards:[whale,sol,low,cheap,manual],prices:[...prices,{...sol,observationDate:"2026-06-01",observedMinPrice:100,condition:"NM"},{...low,observationDate:"2026-06-01",observedMinPrice:2,condition:"NM"}]});
+  await p.run("loadPortfolio()");
+  await p.run("loadData()");
+  p.run("loadRandomCards()");
+  assert.equal(p.run("randomCards.length"),3);
+  assert.equal(p.run("randomCards[0].nomCarte"),"Cheap new");
+  assert.equal(p.run("randomCards[1].nomCarte"),"No trend");
+  // Only low-price observed cards left; all three can be suggested.
+  p.run("allSelectableCards=allSelectableCards.filter(c=>c.nomCarte==='Low reobserved');loadRandomCards()");
+  assert.equal(p.run("randomCards[0].nomCarte"),"Low reobserved");
+  assert.equal(p.run("randomCards.length"),1);
+  assert.doesNotMatch(p.element("randomCardsBody").innerHTML,/stock-/);
+});
+test("stock queue selects five, independent of price queue and price drafts",async()=>{
+  const more=Array.from({length:7},(_,i)=>({...whale,nomCarte:"Extra "+i,cardmarketId:300+i,trendPrice:20+i}));
+  const cheap={...whale,nomCarte:"Exactly five",cardmarketId:400,trendPrice:5};
+  const external={...whale,nomCarte:"External",cardmarketId:401,trendPrice:1000,usesExternalReference:true};
+  const variant={...more[6],langue:"French"};
+  const p=page("admin.html",{cards:[whale,sol,...more,cheap,external,variant],stocks:[
+    {...more[5],observationDate:"2026-01-01",availableCount:100},
+    {...more[4],observationDate:new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date()),availableCount:3}
+  ]});
+  await p.run("loadPortfolio()");
+  await p.run("loadData()");
+  p.run("loadRandomCards()");
+  const before=p.run("JSON.stringify(randomCards)");
+  p.element("random-0-NM").value="12.34";
+  await p.run("loadStockPriority()");
+  assert.equal(p.run("stockCards.length"),5);
+  assert.equal(p.run("JSON.stringify(randomCards)"),before);
+  assert.equal(p.element("random-0-NM").value,"12.34");
+  const selected=JSON.parse(p.run("JSON.stringify(stockCards.map(c=>c.nomCarte))"));
+  assert.deepEqual(selected,["Sol Ring","Extra 6","Extra 3","Extra 2","Extra 1"]);
+  p.element("stock-quantity-0").value="0";
+  p.element("stock-quantity-1").value="400";
+  const stockBefore=p.run("JSON.stringify(stockCards)");
+  p.run("loadRandomCards()");
+  assert.equal(p.run("JSON.stringify(stockCards)"),stockBefore);
+  assert.equal(p.element("stock-quantity-0").value,"0");
+  await p.run("saveAllQuickStocks()");
+  assert.deepEqual(p.posts.map(b=>[b.nomCarte,b.availableCount]),[["Sol Ring",0],["Extra 6",400]]);
+  assert.equal(p.element("random-0-NM").value,"12.34");
+  assert.match(p.element("stockStatus").textContent,/2 stock/);
+});
+test("stock priority uses oldest due observations after never-observed impressions",async()=>{
+  const older={...whale,nomCarte:"Older",cardmarketId:202,trendPrice:8};
+  const newer={...whale,nomCarte:"Newer",cardmarketId:203,trendPrice:1000};
+  const p=page("admin.html",{cards:[whale,sol,older,newer],stocks:[
+    {...whale,observationDate:"2026-08-01",availableCount:10},
+    {...older,observationDate:"2026-06-01",availableCount:20},
+    {...newer,observationDate:"2026-07-01",availableCount:30}
+  ]});
+  await p.run("loadPortfolio()");
+  await p.run("loadData()");
+  await p.run("loadStockPriority()");
+  assert.deepEqual(JSON.parse(p.run("JSON.stringify(stockCards.map(c=>c.nomCarte))")),["Sol Ring","Older","Newer","Great Whale"]);
 });

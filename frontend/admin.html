@@ -5,6 +5,12 @@
 <meta charset="utf-8"/>
 <title>Administration - MTG Portfolio</title>
 <link href="style.css" rel="stylesheet"/>
+<style>
+  #stockSection #stockCardSearch { max-width: 720px; }
+  #stockSection .admin-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); max-width: 480px; }
+  #stockSection #stockPriorityTable input[type="number"] { width: 110px; max-width: 100%; }
+  #stockSection #stockStatus { margin-top: 12px; min-height: 1.4em; }
+</style>
 </head>
 <body class="admin-page">
 <header class="mtg-hero-header">
@@ -101,20 +107,9 @@
     </div>
 <br/>
 <button onclick="addObservation()">Ajouter observation</button>
-<div class="admin-reference-box" style="margin-top:14px">
-  <strong>📦 Disponibilité Cardmarket — indépendante du prix</strong>
-  <p class="muted">Nombre total d'exemplaires en vente pour cette carte et cette édition (même version, toutes langues et tous états, sans foil). À saisir sans filtre de prix. Un relevé par jour maximum, même si les relevés sont espacés de plusieurs mois.</p>
-  <div class="admin-grid">
-    <label>Exemplaires disponibles <input id="stockCount" type="number" min="0" max="1000000000" step="1" placeholder="Ex. 245"/></label>
-    <label>Date du relevé <input id="stockDate" type="date"/></label>
-  </div>
-  <p class="muted" id="stockSelectedHint">Charge les données pour consulter les stocks.</p>
-  <button id="stockSaveButton" onclick="saveSelectedStock()">Enregistrer le stock seul</button>
-</div>
-<button onclick="loadRandomCards()">🎯 Charger 3 cartes à observer</button>
 </div>
 <div class="admin-card">
-<h2>1b. Saisie rapide priorisée</h2>
+<h2>1b. Saisie rapide priorisée des prix — 3 cartes</h2>
 <p class="muted">
   Priorité aux cartes sans observation, puis aux anomalies Cardmarket
   nécessitant un contrôle manuel, puis aux cartes pour lesquelles
@@ -126,6 +121,7 @@
 <div class="obs-summary-card"><span>Total des références disponibles</span><strong id="statCardsObservationTotal">—</strong></div>
 </div>
 <p class="muted" id="observationCoverageHint">Chargement des données nécessaire pour afficher les compteurs.</p>
+<button onclick="loadRandomCards()">🎯 Charger 3 cartes à observer</button>
 <div class="obs-table-wrapper">
 <table class="obs-table">
 <thead>
@@ -140,22 +136,48 @@
 <th>EX</th>
 <th>NM</th>
 <th>Contrôle</th>
-<th>Stock total</th>
 <th>Action</th>
 </tr>
 </thead>
 <tbody id="randomCardsBody">
 <tr>
-<td class="muted" colspan="12">Aucune carte chargée.</td>
+<td class="muted" colspan="11">Aucune carte chargée.</td>
 </tr>
 </tbody>
 </table>
 </div>
 <br/>
-<button onclick="saveAllRandomObservations()">Enregistrer tous les prix saisis</button>
-<button onclick="loadStockPriority()">📦 Proposer 3 stocks à relever (&gt; 5 €)</button>
-<button onclick="saveAllQuickStocks()">Enregistrer tous les stocks saisis</button>
-<p class="muted" id="stockPriorityHint">Stock : toutes langues et tous états, sans foil. Les prix sont enregistrés séparément. Les stocks sont datés d'aujourd'hui. Priorité aux cartes jamais relevées, puis aux relevés datant d'au moins 30 jours.</p>
+<button onclick="saveAllRandomObservations()">Enregistrer toutes les lignes remplies</button>
+</div>
+<div class="admin-card" id="stockSection">
+<h2>1c. Disponibilité Cardmarket — 5 cartes</h2>
+<p class="muted">Relevés de stock indépendants des prix. Nombre total d'exemplaires en vente pour une même impression, toutes langues et tous états, sans foil.</p>
+<p class="muted">Sélection priorisée : Trend Cardmarket strictement supérieur à 5 €. D'abord les impressions jamais relevées (les plus chères en premier), puis les relevés les plus anciens, datant d'au moins 30 jours. Les cartes possédées et suivies sont éligibles.</p>
+<button id="loadStockPriorityButton" onclick="loadStockPriority()">📦 Proposer 5 stocks à relever</button>
+<p class="muted" id="stockPriorityHint">Charge les données et le portefeuille, puis propose les cartes.</p>
+<div class="obs-table-wrapper">
+<table class="obs-table" id="stockPriorityTable">
+<thead><tr><th>Carte</th><th>Édition</th><th>Trend (€)</th><th>Dernier stock</th><th>Priorité</th><th>Stock total</th><th>Action</th></tr></thead>
+<tbody id="stockCardsBody"><tr><td colspan="7" class="muted">Aucune carte chargée.</td></tr></tbody>
+</table>
+</div>
+<br/>
+<button id="saveAllStocksButton" onclick="saveAllQuickStocks()">Enregistrer tous les stocks saisis</button>
+<p class="muted">Date de relevé : aujourd'hui (Paris). Champ vide = pas de relevé ; 0 = aucun exemplaire disponible.</p>
+<div class="admin-reference-box" style="margin-top:18px">
+  <strong>Saisie libre d'un stock (facultative)</strong>
+  <p class="muted">Choisis une carte indépendamment de la sélection de prix. Cette saisie manuelle permet aussi les références hors priorité, notamment celles sans Trend fiable.</p>
+  <label>Recherche carte / édition <input id="stockCardSearch" list="stockCardSuggestions" oninput="handleStockSearchInput()" placeholder="Ex. Great Whale"/></label>
+  <datalist id="stockCardSuggestions"></datalist>
+  <p id="stockCardIdentity" class="muted">Aucune carte sélectionnée.</p>
+  <div class="admin-grid">
+    <label>Exemplaires disponibles <input id="stockCount" type="number" min="0" max="1000000000" step="1" placeholder="Ex. 245"/></label>
+    <label>Date du relevé <input id="stockDate" type="date"/></label>
+  </div>
+  <p class="muted" id="stockSelectedHint">Charge les données pour consulter les stocks.</p>
+  <button id="stockSaveButton" onclick="saveSelectedStock()">Enregistrer le stock seul</button>
+</div>
+<p id="stockStatus" class="muted" aria-live="polite"></p>
 </div>
 <div class="admin-card">
 <h2>🧹 Nettoyage base</h2>
@@ -868,7 +890,6 @@ function loadRandomCards() {
         .filter(
             card =>
                 card.observationCount > 0 &&
-                card.marketValue >= 5 &&
                 daysSinceLastObservation(card) >= 1
         )
         .map(card => {
@@ -1001,7 +1022,7 @@ function renderRandomCards() {
   tbody.innerHTML = "";
 
   if (!randomCards.length) {
-    tbody.innerHTML = `<tr><td colspan="12" class="muted">Aucune carte chargée.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="muted">Aucune carte chargée.</td></tr>`;
     return;
   }
 
@@ -1052,13 +1073,9 @@ function renderRandomCards() {
 <td><input class="random-price" id="random-${index}-EX" type="number" step="0.01" oninput="validateRandomRow(${index})"></td>
 <td><input class="random-price" id="random-${index}-NM" type="number" step="0.01" oninput="validateRandomRow(${index})"></td>
 <td><div id="random-warning-${index}" class="random-warning"></div></td>
-<td><input class="random-price" id="random-stock-${index}" type="number" step="1" min="0" max="1000000000" aria-label="Stock total" placeholder="—">
-<div class="muted" id="random-stock-hint-${index}"></div>
-<button onclick="saveQuickStock(${index}, this)">Stock seul</button></td>
-<td><button onclick="saveRandomObservation(${index})">Prix seuls</button></td>      </tr>
+<td><button onclick="saveRandomObservation(${index})">Enregistrer</button></td>      </tr>
     `;
   });
-  refreshStockHints();
 }
 
 function validateRandomRow(index) {
@@ -1336,7 +1353,7 @@ async function loadData() {
     updateSelectedCardPanel();
     validateObservationInput();
     log("Données chargées.");
-    await refreshStocks();
+    if (!stockBusy) await refreshStocks();
   } catch (e) {
     log("Erreur : " + e.message);
   }
@@ -1428,6 +1445,7 @@ function rebuildSelectableCards() {
   );
 
   buildSuggestions();
+  buildStockSuggestions();
   updateObservationCoverage();
 }
 
@@ -1479,8 +1497,6 @@ $("identityLanguage").textContent = card.langue || "—";
   $("trackPriceMode").value = card.priceMode || "automatic";
 
   selectedCardKey = cardKey(card);
-  $("stockCount").value = "";
-  refreshStockHints();
 
   updateSelectedCardPanel();
   validateObservationInput();
@@ -1809,6 +1825,10 @@ function renderTrackedCards() {
 // Independent stock API. No stock is ever sent to addConditionObservations.
 let stockObservations = [];
 let stockLoaded = false;
+let stockCards = [];
+let stockSelectedCard = null;
+let stockSuggestionMap = new Map();
+let stockBusy = false;
 function stockNormalize(v) {
   return String(v || "").trim().toLowerCase().normalize("NFC")
     .replace(/[’‘`]/g, "'").replace(/\s+/g, " ");
@@ -1840,33 +1860,75 @@ async function stockApi(method, body) {
 
 
 function currentStockCard() {
-  return {nomCarte:$("nomCarte").value, edition:$("edition").value, langue:$("langue").value};
+  return stockSelectedCard;
 }
+function stockStatus(message) { $("stockStatus").textContent = message; }
 function stockHint(card) {
+  if (!card) return "Sélectionne une carte.";
   if (!stockLoaded) return "Stocks non chargés.";
   const last = stockRows(card)[0];
-  return last ? `Dernier : ${last.availableCount.toLocaleString("fr-FR")} ex. (${last.observationDate})` : "Aucun relevé de stock.";
+  return last ? `${last.availableCount.toLocaleString("fr-FR")} ex. · ${last.observationDate}` : "Jamais relevé";
 }
 function refreshStockHints() {
   $("stockSelectedHint").textContent = stockHint(currentStockCard());
-  randomCards.forEach((card,i) => {
-    const el = $("random-stock-hint-"+i);
+  stockCards.forEach((card,i) => {
+    const el = $("stock-hint-"+i);
     if (el) el.textContent = stockHint(card);
+  });
+}
+function buildStockSuggestions() {
+  const datalist = $("stockCardSuggestions");
+  datalist.innerHTML = "";
+  stockSuggestionMap = new Map();
+  const unique = new Map();
+  for (const card of allSelectableCards) {
+    if (!card.nomCarte || !card.edition || !card.langue) continue;
+    const key = stockKey(card);
+    if (!unique.has(key)) unique.set(key, card);
+  }
+  for (const card of unique.values()) {
+    const label = `${card.nomCarte} — ${card.edition}`;
+    stockSuggestionMap.set(label,card);
+    const option = document.createElement("option");
+    option.value = label;
+    datalist.appendChild(option);
+  }
+}
+function handleStockSearchInput() {
+  const card = stockSuggestionMap.get($("stockCardSearch").value) || null;
+  if (stockBusy) {
+    $("stockCardSearch").value = stockSelectedCard ? `${stockSelectedCard.nomCarte} — ${stockSelectedCard.edition}` : "";
+    return;
+  }
+  if (card !== stockSelectedCard) $("stockCount").value="";
+  stockSelectedCard=card;
+  $("stockCardIdentity").textContent=card ? `${card.nomCarte} — ${card.edition} (toutes langues)` : "Aucune carte sélectionnée.";
+  refreshStockHints();
+}
+function setStockBusy(value) {
+  stockBusy=value;
+  ["loadStockPriorityButton","saveAllStocksButton","stockSaveButton","stockCardSearch","stockCount","stockDate"].forEach(id=>$(id).disabled=value);
+  stockCards.forEach((_,i)=>{
+    const input=$("stock-quantity-"+i),button=$("stock-save-"+i);
+    if(input)input.disabled=value;
+    if(button)button.disabled=value;
   });
 }
 async function refreshStocks() {
   try {
-    stockObservations = (await stockApi("GET")).stocks || [];
+    const data=await stockApi("GET");
+    if(!Array.isArray(data.stocks)) throw new Error("Réponse stock invalide. Vérifie le déploiement de l'API.");
+    stockObservations = data.stocks;
     stockLoaded = true;
     refreshStockHints();
   } catch(e) {
     stockLoaded = false;
     refreshStockHints();
-    $("stockSelectedHint").textContent = "Stock indisponible : " + e.message;
+    stockStatus("Stock indisponible : " + e.message);
   }
 }
 async function recordStock(card, input, date) {
-  if (!card.nomCarte || !card.edition || !card.langue) throw new Error("Sélectionne une carte.");
+  if (!card || !card.nomCarte || !card.edition || !card.langue) throw new Error("Sélectionne une carte.");
   const raw = input.value.trim();
   if (!raw || !/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw)>1000000000)
     throw new Error("Saisis un stock entier positif ou nul (0 est accepté).");
@@ -1885,36 +1947,70 @@ async function recordStock(card, input, date) {
   return true;
 }
 async function saveSelectedStock() {
-  const button=$("stockSaveButton"); button.disabled=true;
+  if (stockBusy) return;
+  setStockBusy(true);
   try {
-    if (await recordStock(currentStockCard(),$("stockCount"),$("stockDate").value)) log("Stock enregistré dans Turso. Aucun changement des prix.");
-  } catch(e) {log("Erreur stock : "+e.message);} finally {button.disabled=false;}
+    if (await recordStock(currentStockCard(),$("stockCount"),$("stockDate").value)) stockStatus("Stock enregistré dans Turso. Aucun changement des prix.");
+  } catch(e) {stockStatus("Erreur stock : "+e.message);} finally {setStockBusy(false);}
 }
-async function saveQuickStock(index, button) {
-  if (button) button.disabled=true;
+async function saveQuickStock(index) {
+  if(stockBusy) return;
+  setStockBusy(true);
   try {
-    if (await recordStock(randomCards[index],$("random-stock-"+index),stockToday()))
-      log("Stock enregistré : "+randomCards[index].nomCarte+". Aucun changement des prix.");
-  } catch(e) {log("Erreur stock : "+e.message);} finally {if(button) button.disabled=false;}
+    if (await recordStock(stockCards[index],$("stock-quantity-"+index),stockToday()))
+      stockStatus("Stock enregistré : "+stockCards[index].nomCarte+". Aucun changement des prix.");
+  } catch(e) {stockStatus("Erreur stock : "+e.message);} finally {setStockBusy(false);}
 }
-let savingAllStocks = false;
 async function saveAllQuickStocks() {
-  if (savingAllStocks) return;
-  savingAllStocks=true;
+  if (stockBusy) return;
+  setStockBusy(true);
   let count=0;
   try {
-    for(let i=0;i<randomCards.length;i++) {
-      const input=$("random-stock-"+i);
-      if(input && input.value.trim()!=="" && await recordStock(randomCards[i],input,stockToday())) count++;
+    for(let i=0;i<stockCards.length;i++) {
+      const input=$("stock-quantity-"+i);
+      if(input && input.value.trim()!=="" && await recordStock(stockCards[i],input,stockToday())) count++;
     }
-    log(`${count} stock(s) enregistré(s). Aucun changement des prix.`);
-  } catch(e) {log(`${count} stock(s) enregistré(s). Erreur : ${e.message}`);}
-  finally {savingAllStocks=false;}
+    stockStatus(`${count} stock(s) enregistré(s). Aucun changement des prix.`);
+  } catch(e) {stockStatus(`${count} stock(s) enregistré(s). Erreur : ${e.message}`);}
+  finally {setStockBusy(false);}
+}
+function renderStockCards() {
+  const tbody=$("stockCardsBody");
+  tbody.innerHTML="";
+  if(!stockCards.length) {
+    tbody.innerHTML='<tr><td colspan="7" class="muted">Aucun stock à relever actuellement.</td></tr>';
+    return;
+  }
+  // Use textContent for card data instead of injecting names into HTML.
+  stockCards.forEach((card,i)=>{
+    const tr=document.createElement("tr");
+    const cell=(text)=>{
+      const td=document.createElement("td");
+      td.textContent=text;
+      tr.appendChild(td);
+      return td;
+    };
+    cell(card.nomCarte);
+    cell(card.edition);
+    cell(card.marketValue.toFixed(2)+" €");
+    const hint=cell(stockHint(card)); hint.id="stock-hint-"+i;
+    cell(card.stockLast ? `Relevé ancien · ${card.stockDays} jours` : "Premier relevé");
+    const input=document.createElement("input");
+    input.type="number"; input.id="stock-quantity-"+i; input.min="0"; input.max="1000000000"; input.step="1";
+    input.placeholder="—"; input.className="random-price"; input.setAttribute("aria-label", "Stock total "+card.nomCarte+" "+card.edition);
+    cell("").appendChild(input);
+    const button=document.createElement("button");
+    button.id="stock-save-"+i; button.textContent="Enregistrer"; button.addEventListener("click",()=>saveQuickStock(i));
+    cell("").appendChild(button);
+    tbody.appendChild(tr);
+  });
 }
 async function loadStockPriority() {
+  if(stockBusy) return;
+  setStockBusy(true);
   try {
     if(!observationDataLoaded || !portfolioDataLoaded) throw new Error("Charge d'abord les données et le portefeuille.");
-    if(!stockLoaded) await refreshStocks();
+    await refreshStocks();
     if(!stockLoaded) throw new Error("Stocks indisponibles.");
     // Reuse publicly generated watchlist for raw Cardmarket Trend, never model estimates.
     const response=await fetch("data/watchlist.json",{cache:"no-store"});
@@ -1923,26 +2019,34 @@ async function loadStockPriority() {
     const watch=Array.isArray(data)?data:(data.watchlistCards||[]);
     const eligible=new Map();
     const known=new Set(allSelectableCards.map(cardKey));
+    const today=Date.parse(stockToday());
+    const lastByPrinting=new Map();
+    for (const row of stockObservations) {
+      const key=stockKey(row);
+      if(!lastByPrinting.has(key)||row.observationDate>lastByPrinting.get(key).observationDate)
+        lastByPrinting.set(key,row);
+    }
     for(const card of watch) {
       const trend=Number(card.trendPrice);
-      if(!known.has(cardKey(card)) || !card.cardmarketId || card.usesExternalReference===true || !(trend>5) || !Number.isFinite(trend)) continue;
+      if(!card.nomCarte || !card.edition || !card.langue || !known.has(cardKey(card)) || !card.cardmarketId || card.usesExternalReference===true || !(trend>5) || !Number.isFinite(trend)) continue;
       const key=stockKey(card);
-      const last=stockRows(card)[0];
-      const days=last?(Date.parse(stockToday())-Date.parse(last.observationDate))/86400000:Infinity;
+      const last=lastByPrinting.get(key);
+      const days=last?(today-Date.parse(last.observationDate))/86400000:Infinity;
       if(days<30) continue;
       if(!eligible.has(key) || trend>eligible.get(key).marketValue)
         eligible.set(key,{...card,marketValue:trend,stockDays:days,stockLast:last?.observationDate||"",
-          observationCount:observationCountForCard(card),
           selectionReason:last?`Stock : dernier relevé ${last.observationDate}`:"Premier relevé de stock"});
     }
-    const next=[...eligible.values()].sort((a,b)=>a.stockLast.localeCompare(b.stockLast)||b.marketValue-a.marketValue).slice(0,3);
-    if(!next.length) {log("Aucun stock à relever (Trend > 5 €, jamais relevé ou relevé datant de 30 jours).");return;}
-    const drafts=randomCards.some((c,i)=> $("random-stock-"+i)?.value.trim() || conditionOrder.some(g=>$("random-"+i+"-"+g)?.value.trim()));
-    if(drafts && !confirm("Remplacer les trois cartes et effacer les saisies non enregistrées ?")) return;
-    randomCards=next;
-    renderRandomCards();
-    $("stockPriorityHint").textContent=`${eligible.size} impression(s) éligible(s). ${next.length} proposée(s) : stock total, toutes langues/tous états, sans foil. Aucun prix à saisir.`;
-  } catch(e) {log("Erreur stock : "+e.message);}
+    const next=[...eligible.values()].sort((a,b)=>a.stockLast.localeCompare(b.stockLast)||b.marketValue-a.marketValue||
+      stockKey(a).localeCompare(stockKey(b))).slice(0,5);
+    const drafts=stockCards.some((c,i)=> $("stock-quantity-"+i)?.value.trim());
+    if(drafts && !confirm("Remplacer les cartes de stock et effacer uniquement les saisies de stock non enregistrées ?")) return;
+    stockCards=next;
+    renderStockCards();
+    $("stockPriorityHint").textContent=`${eligible.size} impression(s) éligible(s) · ${next.length} proposée(s).`;
+    stockStatus(next.length ? "Saisis uniquement le nombre d'exemplaires disponibles." : "Aucun stock à relever (Trend > 5 €, jamais relevé ou relevé datant de 30 jours).");
+  } catch(e) {stockStatus("Erreur stock : "+e.message);}
+  finally {setStockBusy(false);}
 }
 
 $("stockDate").value=stockToday();
