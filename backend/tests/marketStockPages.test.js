@@ -32,7 +32,7 @@ function page(file, options={}) {
     fetch:async (url,opts)=>{
       let data;
       if(String(url).endsWith("cards.json"))data={cards};
-      else if(String(url).endsWith("watchlist.json"))data={watchlistCards:cards};
+      else if(String(url).endsWith("watchlist.json"))data={watchlistCards:options.watchlist||cards};
       else if(String(url).includes("stock=1")){
         if(opts.method==="GET")data={ok:true,stocks:storedStocks.map(s=>({...s}))};
         else{
@@ -47,7 +47,7 @@ function page(file, options={}) {
         }
       } else {
         if(opts.method!=="GET")throw new Error("Unexpected price write");
-        data={ok:true,observations:priceRows,trackedCards:[]};
+        data={ok:true,observations:priceRows,trackedCards:options.trackedCards||[]};
       }
       return {ok:true,status:200,json:async()=>data,text:async()=>JSON.stringify(data)};
     }
@@ -168,4 +168,56 @@ test("stock priority uses oldest due observations after never-observed impressio
   await p.run("loadData()");
   await p.run("loadStockPriority()");
   assert.deepEqual(JSON.parse(p.run("JSON.stringify(stockCards.map(c=>c.nomCarte))")),["Sol Ring","Older","Newer","Great Whale"]);
+});
+
+test("FWB uses Revised proxy only for eligibility, higher own estimate wins, and Crusade qualifies without product ID",async()=>{
+  const fwb={nomCarte:"Serendib Efreet",edition:"Foreign White Bordered",langue:"French",cardmarketId:101,
+    trendPrice:3.5,usesExternalReference:true,referenceEdition:"Revised",referenceName:"Serendib Efreet",
+    referenceMarketAnchorPrice:3.5,estimatedByCondition:{NM:39.08,EX:28},observationDaysCount:3};
+  const rev={nomCarte:"Serendib Efreet",edition:"Revised",langue:"English",cardmarketId:101,trendPrice:3.5};
+  const fallback={...fwb,nomCarte:"Proxy card",estimatedByCondition:{NM:1},observationDaysCount:0,
+    referenceName:"Proxy card",referenceMarketAnchorPrice:9,trendPrice:9};
+  const fallbackRow={...rev,nomCarte:"Proxy card",trendPrice:11};
+  const special={nomCarte:"Crusade",edition:"Foreign White Bordered",langue:"French",cardmarketId:null,
+    trendPrice:null,estimatedByCondition:{NM:8.5,EX:7.98},observationDaysCount:1};
+  const direct={...fwb,nomCarte:"Direct FWB",usesExternalReference:false,trendPrice:22};
+  const noEvidence={...special,nomCarte:"No evidence",estimatedByCondition:{NM:100},observationDaysCount:0};
+  const p=page("admin.html",{cards:[fwb,rev,fallback,special,direct,noEvidence],watchlist:[fwb,rev,fallback,fallbackRow,special,direct,noEvidence],stocks:[],prices:[]});
+  await p.run("loadPortfolio()"); await p.run("loadData()"); await p.run("loadStockPriority()");
+  const got=JSON.parse(p.run("JSON.stringify(stockCards.map(c=>[c.nomCarte,c.edition,c.marketValue,c.stockPriceSource]))"));
+  assert.deepEqual(got,[
+    ["Serendib Efreet","Foreign White Bordered",39.08,"Estimation NM (édition propre)"],
+    ["Direct FWB","Foreign White Bordered",22,"Trend Cardmarket (édition propre)"],
+    ["Proxy card","Foreign White Bordered",11,"Trend Revised (référence FWB)"],
+    ["Crusade","Foreign White Bordered",8.5,"Estimation NM (édition propre)"]
+  ]);
+  p.element("stock-quantity-0").value="123";
+  await p.run("saveQuickStock(0)");
+  assert.equal(p.posts[0].edition,"Foreign White Bordered");
+  assert.equal(p.posts[0].nomCarte,"Serendib Efreet");
+  assert.equal(p.posts[0].availableCount,123);
+  assert.equal(p.posts[0].type,"save");
+  assert.equal(p.posts[0].marketValue,undefined);
+});
+test("manual special cards newly tracked outside daily export qualify on latest same-print observations",async()=>{
+  const special={nomCarte:"Crusade",edition:"Unlimited",langue:"English",priceMode:"manual"};
+  const p=page("admin.html",{cards:[],watchlist:[],trackedCards:[special],stocks:[],prices:[
+    {...special,condition:"NM",observationDate:"2026-07-01",observedMinPrice:130},
+    {...special,condition:"NM",observationDate:"2026-08-01",observedMinPrice:120},
+    {...special,condition:"NM",observationDate:"2026-08-01",observedMinPrice:125},
+    {...special,edition:"Revised",condition:"NM",observationDate:"2026-08-02",observedMinPrice:500},
+  ]});
+  await p.run("loadPortfolio()"); await p.run("loadData()"); await p.run("loadStockPriority()");
+  assert.equal(p.run("stockCards.length"),1);
+  assert.equal(p.run("stockCards[0].marketValue"),120);
+  assert.equal(p.run("stockCards[0].stockPriceSource"),"Observation NM (édition propre)");
+});
+test("FWB can use its published Revised reference if Revised is absent from watchlist",async()=>{
+  const fwb={nomCarte:"Only FWB",edition:"FWB",langue:"French",cardmarketId:55,
+    trendPrice:7,referenceMarketAnchorPrice:7,referenceEdition:"Revised",referenceName:"Only FWB",usesExternalReference:true};
+  const p=page("admin.html",{cards:[fwb],stocks:[],prices:[]});
+  await p.run("loadPortfolio()"); await p.run("loadData()"); await p.run("loadStockPriority()");
+  assert.equal(p.run("stockCards.length"),1);
+  assert.equal(p.run("stockCards[0].marketValue"),7);
+  assert.equal(p.run("stockCards[0].stockPriceSource"),"Trend Revised (référence FWB)");
 });

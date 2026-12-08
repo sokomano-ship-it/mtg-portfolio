@@ -152,21 +152,21 @@
 <div class="admin-card" id="stockSection">
 <h2>1c. Disponibilité Cardmarket — 5 cartes</h2>
 <p class="muted">Relevés de stock indépendants des prix. Nombre total d'exemplaires en vente pour une même impression, toutes langues et tous états, sans foil.</p>
-<p class="muted">Sélection priorisée : Trend Cardmarket strictement supérieur à 5 €. D'abord les impressions jamais relevées (les plus chères en premier), puis les relevés les plus anciens, datant d'au moins 30 jours. Les cartes possédées et suivies sont éligibles.</p>
+<p class="muted">Sélection priorisée : prix de référence strictement supérieur à 5 €. Trend Cardmarket de la même impression en priorité ; pour les FWB sans Trend propre, référence Revised et, si plus élevée, estimation NM/EX propre à la FWB fondée sur des observations. Sans Trend fiable (ex. Crusade), estimation ou relevé propre à la carte. D'abord les impressions jamais relevées, puis les relevés les plus anciens (au moins 30 jours).</p>
 <button id="loadStockPriorityButton" onclick="loadStockPriority()">📦 Proposer 5 stocks à relever</button>
 <p class="muted" id="stockPriorityHint">Charge les données et le portefeuille, puis propose les cartes.</p>
 <div class="obs-table-wrapper">
 <table class="obs-table" id="stockPriorityTable">
-<thead><tr><th>Carte</th><th>Édition</th><th>Trend (€)</th><th>Dernier stock</th><th>Priorité</th><th>Stock total</th><th>Action</th></tr></thead>
+<thead><tr><th>Carte</th><th>Édition</th><th>Prix de référence (€)</th><th>Dernier stock</th><th>Priorité</th><th>Stock total</th><th>Action</th></tr></thead>
 <tbody id="stockCardsBody"><tr><td colspan="7" class="muted">Aucune carte chargée.</td></tr></tbody>
 </table>
 </div>
 <br/>
 <button id="saveAllStocksButton" onclick="saveAllQuickStocks()">Enregistrer tous les stocks saisis</button>
-<p class="muted">Date de relevé : aujourd'hui (Paris). Champ vide = pas de relevé ; 0 = aucun exemplaire disponible.</p>
+<p class="muted">Date de relevé : aujourd'hui (Paris). Champ vide = pas de relevé ; 0 = aucun exemplaire disponible. Pour une FWB, relève uniquement les exemplaires FWB, jamais le stock Revised, même si le prix de référence vient de Revised.</p>
 <div class="admin-reference-box" style="margin-top:18px">
   <strong>Saisie libre d'un stock (facultative)</strong>
-  <p class="muted">Choisis une carte indépendamment de la sélection de prix. Cette saisie manuelle permet aussi les références hors priorité, notamment celles sans Trend fiable.</p>
+  <p class="muted">Choisis une carte indépendamment de la sélection de prix. Cette saisie manuelle permet aussi les références hors priorité, notamment celles dont aucun prix exploitable n’est disponible.</p>
   <label>Recherche carte / édition <input id="stockCardSearch" list="stockCardSuggestions" oninput="handleStockSearchInput()" placeholder="Ex. Great Whale"/></label>
   <datalist id="stockCardSuggestions"></datalist>
   <p id="stockCardIdentity" class="muted">Aucune carte sélectionnée.</p>
@@ -1992,7 +1992,11 @@ function renderStockCards() {
     };
     cell(card.nomCarte);
     cell(card.edition);
-    cell(card.marketValue.toFixed(2)+" €");
+    const priceCell=cell(card.marketValue.toFixed(2)+" €");
+    const priceSource=document.createElement("div");
+    priceSource.className="muted";
+    priceSource.textContent=card.stockPriceSource;
+    priceCell.appendChild(priceSource);
     const hint=cell(stockHint(card)); hint.id="stock-hint-"+i;
     cell(card.stockLast ? `Relevé ancien · ${card.stockDays} jours` : "Premier relevé");
     const input=document.createElement("input");
@@ -2005,6 +2009,83 @@ function renderStockCards() {
     tbody.appendChild(tr);
   });
 }
+// Only used for stock eligibility and ordering; never changes prices or the model.
+function stockPositivePrice(value) {
+  const n=Number(value);
+  return Number.isFinite(n)&&n>0?n:0;
+}
+function stockDirectTrend(card) {
+  // A product id alone can be a proxy (e.g. a French FWB with Revised id).
+  return card.cardmarketId && card.usesExternalReference!==true &&
+    card.marketReferenceRole!=="evolution_only" &&
+    card.marketReferenceType!=="same_card_different_printing_proxy" &&
+    card.marketReferenceType!=="no_market_reference" ? stockPositivePrice(card.trendPrice) : 0;
+}
+function stockLatestPriceObservations(rows) {
+  const byCard=new Map();
+  for(const row of rows) {
+    const grade=String(row.condition||"").toUpperCase();
+    const value=stockPositivePrice(row.observedMinPrice);
+    if(!conditionOrder.includes(grade)||!value) continue;
+    const date=String(row.observationDate||row.date||row.createdAt||"").slice(0,10);
+    if(!date) continue;
+    const key=cardKey(row);
+    if(!byCard.has(key)) byCard.set(key,new Map());
+    const grades=byCard.get(key),prev=grades.get(grade);
+    // Latest observation day; lowest positive offer if multiple observations that day.
+    if(!prev||date>prev.date||(date===prev.date&&value<prev.value)) grades.set(grade,{date,value});
+  }
+  return byCard;
+}
+function stockOwnPrice(card, observationIndex) {
+  const actual=observationIndex.get(cardKey(card));
+  const published=card.lastObservedMinByCondition||{};
+  const hasEvidence=Boolean(actual&&actual.size)||Number(card.observationDaysCount)>0||
+    Number(card.pricingObservationCount)>0||Object.values(published).some(v=>stockPositivePrice(v)>0);
+  if(!hasEvidence) return null;
+  // Use the already published estimate of THIS printing (not the proxy printing).
+  // Only allow a model estimate where published data has observation evidence.
+  if(Number(card.observationDaysCount)>0||Number(card.pricingObservationCount)>0||
+      Object.values(published).some(v=>stockPositivePrice(v)>0)) {
+    for(const grade of ["NM","EX"]) {
+      const value=stockPositivePrice(card.estimatedByCondition?.[grade]);
+      if(value) return {value,source:"Estimation "+grade+" (édition propre)"};
+    }
+  }
+  for(const grade of ["NM","EX","GD","LP","PL","PO"]) {
+    const value=actual?.get(grade)?.value||stockPositivePrice(published[grade])||
+      stockPositivePrice(card.observedMinByCondition?.[grade]);
+    if(value) return {value,source:"Observation "+grade+" (édition propre)"};
+  }
+  return null;
+}
+function stockRevisedPrices(watch) {
+  const index=new Map();
+  for(const card of watch) {
+    if(normalizeEdition(card.edition)!=="revised") continue;
+    const value=stockDirectTrend(card);
+    if(!value) continue;
+    const key=stockNormalize(card.nomCarte);
+    if(value>(index.get(key)||0)) index.set(key,value);
+  }
+  return index;
+}
+function stockEligibilityPrice(card,revised,observationIndex) {
+  const direct=stockDirectTrend(card);
+  if(direct) return {value:direct,source:"Trend Cardmarket (édition propre)"};
+  const own=stockOwnPrice(card,observationIndex);
+  if(normalizeEdition(card.edition)!=="foreign white bordered") return own;
+  // Keep the FWB identity. Revised is a price proxy only, not a stock source.
+  let proxy=revised.get(stockNormalize(card.nomCarte))||0;
+  if(!proxy && normalizeEdition(card.referenceEdition)==="revised" &&
+      card.usesExternalReference===true &&
+      (!card.referenceName||stockNormalize(card.referenceName)===stockNormalize(card.nomCarte))) {
+    proxy=stockPositivePrice(card.referenceMarketAnchorPrice)||stockPositivePrice(card.trendPrice);
+  }
+  // Never let a cheaper Revised proxy hide a more expensive observed FWB.
+  if(own&&own.value>proxy) return own;
+  return proxy?{value:proxy,source:"Trend Revised (référence FWB)"}:own;
+}
 async function loadStockPriority() {
   if(stockBusy) return;
   setStockBusy(true);
@@ -2012,13 +2093,19 @@ async function loadStockPriority() {
     if(!observationDataLoaded || !portfolioDataLoaded) throw new Error("Charge d'abord les données et le portefeuille.");
     await refreshStocks();
     if(!stockLoaded) throw new Error("Stocks indisponibles.");
-    // Reuse publicly generated watchlist for raw Cardmarket Trend, never model estimates.
+    // Read published market data and own observations for stock eligibility only.
     const response=await fetch("data/watchlist.json",{cache:"no-store"});
     if(!response.ok) throw new Error("Impossible de charger la watchlist.");
     const data=await response.json();
     const watch=Array.isArray(data)?data:(data.watchlistCards||[]);
     const eligible=new Map();
     const known=new Set(allSelectableCards.map(cardKey));
+    const publishedKeys=new Set(watch.map(cardKey));
+    const revised=stockRevisedPrices(watch);
+    const observationIndex=stockLatestPriceObservations(observations);
+    // A newly tracked special card can already have observations before the next daily export.
+    const candidates=[...watch,...allSelectableCards.filter(c=>!publishedKeys.has(cardKey(c)))
+      .map(c=>({...c,trendPrice:null,cardmarketId:null}))];
     const today=Date.parse(stockToday());
     const lastByPrinting=new Map();
     for (const row of stockObservations) {
@@ -2026,15 +2113,16 @@ async function loadStockPriority() {
       if(!lastByPrinting.has(key)||row.observationDate>lastByPrinting.get(key).observationDate)
         lastByPrinting.set(key,row);
     }
-    for(const card of watch) {
-      const trend=Number(card.trendPrice);
-      if(!card.nomCarte || !card.edition || !card.langue || !known.has(cardKey(card)) || !card.cardmarketId || card.usesExternalReference===true || !(trend>5) || !Number.isFinite(trend)) continue;
+    for(const card of candidates) {
+      if(!card.nomCarte || !card.edition || !card.langue || !known.has(cardKey(card))) continue;
+      const price=stockEligibilityPrice(card,revised,observationIndex);
+      if(!price||!(price.value>5)) continue;
       const key=stockKey(card);
       const last=lastByPrinting.get(key);
       const days=last?(today-Date.parse(last.observationDate))/86400000:Infinity;
       if(days<30) continue;
-      if(!eligible.has(key) || trend>eligible.get(key).marketValue)
-        eligible.set(key,{...card,marketValue:trend,stockDays:days,stockLast:last?.observationDate||"",
+      if(!eligible.has(key) || price.value>eligible.get(key).marketValue)
+        eligible.set(key,{...card,marketValue:price.value,stockPriceSource:price.source,stockDays:days,stockLast:last?.observationDate||"",
           selectionReason:last?`Stock : dernier relevé ${last.observationDate}`:"Premier relevé de stock"});
     }
     const next=[...eligible.values()].sort((a,b)=>a.stockLast.localeCompare(b.stockLast)||b.marketValue-a.marketValue||
@@ -2044,7 +2132,7 @@ async function loadStockPriority() {
     stockCards=next;
     renderStockCards();
     $("stockPriorityHint").textContent=`${eligible.size} impression(s) éligible(s) · ${next.length} proposée(s).`;
-    stockStatus(next.length ? "Saisis uniquement le nombre d'exemplaires disponibles." : "Aucun stock à relever (Trend > 5 €, jamais relevé ou relevé datant de 30 jours).");
+    stockStatus(next.length ? "Saisis uniquement le nombre d'exemplaires disponibles." : "Aucun stock à relever (prix de référence > 5 €, jamais relevé ou relevé datant de 30 jours).");
   } catch(e) {stockStatus("Erreur stock : "+e.message);}
   finally {setStockBusy(false);}
 }
