@@ -28,7 +28,7 @@
 </nav>
 <div class="observations-wrap">
 <h1>📊 Observations Marché</h1>
-<p class="muted">Page de contrôle des prix minimum observés sur Cardmarket.</p>
+<p class="muted">Prix minimum observés sur Cardmarket et disponibilité relevée manuellement.</p>
 <div class="observations-card">
 <h2>Connexion API</h2>
 <div class="admin-grid obs-login-grid">
@@ -73,15 +73,25 @@
 <div class="obs-summary-card"><span>Relevés distincts</span><strong id="summaryDates">0</strong></div>
 <div class="obs-summary-card"><span>Dernière date</span><strong id="summaryLastDate">—</strong></div>
 </div>
+<div class="obs-summary" style="margin-top:12px">
+<div class="obs-summary-card"><span>Dernier stock total</span><strong id="summaryStock">—</strong></div>
+<div class="obs-summary-card"><span>Relevés de stock</span><strong id="summaryStockCount">—</strong></div>
+<div class="obs-summary-card"><span>Dernière date de stock</span><strong id="summaryStockDate">—</strong></div>
+<div class="obs-summary-card"><span>Évolution depuis le premier relevé</span><strong id="summaryStockChange">—</strong></div>
+</div>
+<p class="muted" id="stockSummaryHint">Stock total de l’impression, toutes langues et tous états (sans foil).</p>
 <div id="alertsBox"></div>
 </div>
 <div class="observations-card">
-<h2>Graphique par état</h2>
+<h2>Graphique par état et disponibilité</h2>
+<label><input type="checkbox" id="showTrend" checked onchange="renderSelectedCard()"/> Afficher le Trend Cardmarket (historique réel, si disponible)</label>
+<p class="muted" id="trendHint"></p>
+<p class="muted">Prix en euros à gauche ; stock en exemplaires à droite (points orange aux dates réellement relevées, sans estimation entre les relevés).</p>
 <div class="obs-chart-box" id="chartBox">Charge les données pour afficher le graphique.</div>
 </div>
 <div class="observations-card">
 <h2>Tableau consolidé par date</h2>
-<p class="muted">Une ligne correspond à un relevé Cardmarket. Les boutons d’une cellule suppriment uniquement cette observation d’état.</p>
+<p class="muted">Une ligne correspond à une date de relevé. La colonne Stock est indépendante des prix. « Supprimer prix » conserve le stock ; × dans la colonne Stock supprime uniquement ce relevé de disponibilité.</p>
 <div class="obs-table-wrapper">
 <table class="obs-table obs-condition-table">
 <thead>
@@ -93,6 +103,7 @@
 <th>GD</th>
 <th>EX</th>
 <th>NM</th>
+<th>Stock total</th>
 <th>Action</th>
 </tr>
 </thead>
@@ -110,6 +121,9 @@ let observations = [];
 let trackedCards = [];
 let selectedRows = [];
 let cardSuggestionMap = new Map();
+let trendRows = [];
+let trendRequestId = 0;
+let selectedCard = null;
 
 const conditionOrder = ["PO", "PL", "LP", "GD", "EX", "NM"];
 const graphOrder = ["NM", "EX", "GD", "LP", "PL", "PO"];
@@ -166,12 +180,23 @@ async function api(method, body) {
 
 async function loadData() {
   try {
+    const previous = $("selectedCardKey").value;
     const data = await api("GET");
     observations = data.observations || [];
     trackedCards = data.trackedCards || [];
+    try {
+      stockObservations = (await stockApi("GET")).stocks || [];
+      stockLoaded = true;
+    } catch(e) {
+      stockObservations = [];
+      stockLoaded = false;
+      log("Prix chargés ; stocks indisponibles : " + e.message);
+    }
     buildCardSelect();
-clearSelectedCardView();
-log("Observations chargées. Sélectionne une carte pour afficher les données.");
+    const card = [...observations,...trackedCards,...stockObservations].find(c=>cardKey(c)===previous);
+    if (card) await selectObservationCard(card);
+    else clearSelectedCardView();
+    if(stockLoaded) log("Observations et stocks chargés. Sélectionne une carte.");
   } catch (e) {
     log("Erreur : " + e.message);
   }
@@ -183,6 +208,11 @@ function buildCardSelect() {
   observations.forEach(obs => {
     const key = cardKey(obs);
     if (!map.has(key)) map.set(key, obs);
+  });
+
+  stockObservations.forEach(card => {
+    const key=cardKey(card);
+    if (!map.has(key)) map.set(key,card);
   });
 
   trackedCards.forEach(card => {
@@ -219,8 +249,8 @@ function handleSearchInput() {
 
   if (!key) return;
 
-  $("selectedCardKey").value = key;
-  renderSelectedCard();
+  const card = [...observations,...trackedCards,...stockObservations].find(c=>cardKey(c)===key);
+  if(card) selectObservationCard(card);
 
   $("cardSearch").value = "";
   $("cardSearch").focus();
@@ -228,6 +258,11 @@ function handleSearchInput() {
 
 function clearSelectedCardView() {
   selectedRows = [];
+  selectedCard=null;
+  trendRows=[];
+  trendRequestId++;
+  $("trendHint").textContent="";
+  renderStockSummary([]);
 
   $("summaryCard").textContent = "—";
   $("summaryCount").textContent = "0";
@@ -236,7 +271,7 @@ function clearSelectedCardView() {
 
   $("alertsBox").innerHTML = "";
   $("chartBox").innerHTML = "Sélectionne une carte pour afficher le graphique.";
-  $("obsBody").innerHTML = `<tr><td colspan="8">Sélectionne une carte pour afficher les observations.</td></tr>`;
+  $("obsBody").innerHTML = `<tr><td colspan="9">Sélectionne une carte pour afficher les observations.</td></tr>`;
 }
 
 function getSelectedObservations() {
@@ -277,8 +312,11 @@ function renderSelectedCard() {
   const obs = getSelectedObservations();
   const allForCard = observations.filter(o => cardKey(o) === $("selectedCardKey").value);
   selectedRows = groupByDate(obs);
+  const stocks = selectedCard ? stockRows(selectedCard) : [];
+  selectedRows = mergeStockRows(selectedRows, stocks);
+  renderStockSummary(stocks);
 
-  const selected = allForCard[0] || trackedCards.find(c => cardKey(c) === $("selectedCardKey").value);
+  const selected = selectedCard || allForCard[0] || trackedCards.find(c => cardKey(c) === $("selectedCardKey").value);
 
   $("summaryCard").textContent = selected ? selected.nomCarte : "—";
   $("summaryCount").textContent = obs.length;
@@ -288,7 +326,7 @@ function renderSelectedCard() {
     : "—";
 
   renderAlerts(allForCard);
-  renderChart(obs);
+  renderChart(obs, stocks);
   renderTable(selectedRows);
 }
 
@@ -343,93 +381,59 @@ function renderAlerts(obsList) {
   box.innerHTML = `<div class="admin-validation-warning">⚠ ${alerts.join("<br>⚠ ")}</div>`;
 }
 
-function renderChart(obsList) {
-  const box = $("chartBox");
-
-  if (!obsList.length) {
-    box.innerHTML = "Aucune observation pour cette sélection.";
-    return;
+function renderChart(obsList, stocks) {
+  const box=$("chartBox");
+  const priceDates=groupByDate(obsList).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date)).reverse();
+  const observedDates=[...priceDates.map(r=>r.date),...stocks.map(s=>s.observationDate)].sort();
+  const trend=$("showTrend").checked ? trendRows.filter(r=>!observedDates.length || r.date>=observedDates[0]) : [];
+  const dates=[...new Set([...observedDates,...trend.map(t=>t.date)])].sort();
+  if(!dates.length) {box.textContent="Aucune observation pour cette sélection.";return;}
+  const prices=[...priceDates.flatMap(r=>Object.values(r.prices)),...trend.map(t=>t.price)].filter(v=>Number.isFinite(v)&&v>0);
+  const hasPrice=prices.length>0, hasStock=stocks.length>0;
+  const width=920,height=350,left=78,right=width-95,top=35,bottom=height-66;
+  const t0=Date.parse(dates[0]),t1=Date.parse(dates[dates.length-1]);
+  const x=d=>t1===t0?(left+right)/2:left+(Date.parse(d)-t0)/(t1-t0)*(right-left);
+  let min=hasPrice?Math.min(...prices):0,max=hasPrice?Math.max(...prices):1;
+  if(min===max){min=Math.max(0,min-max*.05);max=max*1.05;}
+  const y=v=>bottom-(v-min)/(max-min)*(bottom-top);
+  const maxStock=hasStock?Math.max(1,...stocks.map(s=>s.availableCount)):1;
+  const sy=v=>bottom-v/maxStock*(bottom-top);
+  const color="#38bdf8",stockColor="#ffb454";
+  let svg=`<svg viewBox="0 0 ${width} ${height}" class="obs-svg-chart" role="img" aria-label="Prix et stock aux dates de relevé">
+    <line x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}" class="axis"/>`;
+  if(hasPrice){
+    svg+=`<line x1="${left}" y1="${top}" x2="${left}" y2="${bottom}" class="axis"/><text x="${left}" y="18" class="axis-label">Prix (€)</text>`;
+    for(let i=0;i<=4;i++){
+      const v=min+(max-min)*i/4;
+      svg+=`<text x="${left-8}" y="${y(v)+4}" class="tick" text-anchor="end">${v.toLocaleString("fr-FR",{maximumFractionDigits:2})} €</text>`;
+    }
   }
-
-  const byDateAsc = groupByDate(obsList).sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  const values = obsList.map(o => Number(o.observedMinPrice || 0)).filter(Boolean);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const width = 920;
-  const height = 320;
-  const padLeft = 60;
-  const padRight = 20;
-  const padTop = 28;
-  const padBottom = 46;
-  const chartWidth = width - padLeft - padRight;
-  const chartHeight = height - padTop - padBottom;
-  const span = Math.max(max - min, 1);
-
- const dateTimes = byDateAsc.map(row =>
-  new Date(`${row.date}T12:00:00Z`).getTime()
-);
-
-const minTime = Math.min(...dateTimes);
-const maxTime = Math.max(...dateTimes);
-const timeSpan = Math.max(maxTime - minTime, 1);
-
-function xFor(index) {
-  if (byDateAsc.length === 1) {
-    return padLeft + chartWidth / 2;
+  if(hasStock){
+    svg+=`<line x1="${right}" y1="${top}" x2="${right}" y2="${bottom}" stroke="${stockColor}" opacity=".65"/><text x="${right}" y="18" fill="${stockColor}" font-size="13" text-anchor="end">Stock (ex.)</text>`;
+    const ticks=[...new Set([0,Math.round(maxStock/4),Math.round(maxStock/2),Math.round(maxStock*3/4),maxStock])];
+    for(const v of ticks) svg+=`<text x="${right+8}" y="${sy(v)+4}" fill="${stockColor}" font-size="12">${v.toLocaleString("fr-FR")}</text>`;
   }
-
-  return padLeft +
-    ((dateTimes[index] - minTime) / timeSpan) *
-    chartWidth;
-}
-
-  function yFor(value) {
-    return padTop + chartHeight - ((value - min) / span) * chartHeight;
+  for(const condition of graphOrder){
+    const points=priceDates.filter(r=>Number.isFinite(r.prices[condition])&&r.prices[condition]>0)
+      .map(r=>({date:r.date,price:r.prices[condition]}));
+    if(!points.length)continue;
+    svg+=`<polyline points="${points.map(p=>x(p.date)+","+y(p.price)).join(" ")}" class="line line-${condition}" fill="none"/>`;
+    for(const p of points) svg+=`<circle cx="${x(p.date)}" cy="${y(p.price)}" r="4" class="dot dot-${condition}"><title>${condition} — ${p.date} — ${p.price.toFixed(2)} €</title></circle>`;
   }
-
-  let svg = `
-    <svg viewBox="0 0 ${width} ${height}" class="obs-svg-chart" role="img">
-      <line x1="${padLeft}" y1="${padTop}" x2="${padLeft}" y2="${height - padBottom}" class="axis" />
-      <line x1="${padLeft}" y1="${height - padBottom}" x2="${width - padRight}" y2="${height - padBottom}" class="axis" />
-      <text x="${padLeft}" y="18" class="axis-label">Prix observés (€)</text>
-      <text x="8" y="${yFor(max) + 4}" class="tick">${max.toFixed(0)}€</text>
-      <text x="8" y="${yFor(min) + 4}" class="tick">${min.toFixed(0)}€</text>
-  `;
-
-  graphOrder.forEach(condition => {
-    const points = [];
-
-    byDateAsc.forEach((row, index) => {
-      const price = row.prices[condition];
-      if (price) points.push({ x: xFor(index), y: yFor(price), price, date: row.date });
-    });
-
-    if (!points.length) return;
-
-    const pointString = points.map(p => `${p.x},${p.y}`).join(" ");
-    svg += `<polyline points="${pointString}" class="line line-${condition}" fill="none" />`;
-    points.forEach(p => {
-      svg += `
-        <circle cx="${p.x}" cy="${p.y}" r="4" class="dot dot-${condition}">
-          <title>${condition} — ${p.date} — ${p.price.toFixed(2)} €</title>
-        </circle>
-      `;
-    });
-  });
-
-  byDateAsc.forEach((row, index) => {
-    const x = xFor(index);
-    svg += `<text x="${x}" y="${height - 18}" class="date-label" text-anchor="middle">${row.date.slice(5) || row.date}</text>`;
-  });
-
-  svg += `
-      <g class="legend" transform="translate(${padLeft}, ${height - 4})">
-        ${graphOrder.map((c, i) => `<text x="${i * 70}" y="0" class="legend-${c}">● ${c}</text>`).join("")}
-      </g>
-    </svg>
-  `;
-
-  box.innerHTML = svg;
+  if(trend.length) {
+    svg+=`<polyline points="${trend.map(p=>x(p.date)+","+y(p.price)).join(" ")}" fill="none" stroke="${color}" stroke-width="1.8" stroke-dasharray="5 3"/>`;
+    for(const p of trend) svg+=`<circle cx="${x(p.date)}" cy="${y(p.price)}" r="2" fill="${color}"><title>Trend — ${p.date} — ${p.price.toFixed(2)} €</title></circle>`;
+  }
+  // No line connecting irregular stock counts: only true observations.
+  for(const s of stocks) svg+=`<circle cx="${x(s.observationDate)}" cy="${sy(s.availableCount)}" r="6" fill="${stockColor}" stroke="#151922" stroke-width="1.5"><title>Stock — ${s.observationDate} — ${s.availableCount} exemplaires</title></circle>`;
+  const n=Math.min(dates.length,6),labels=n===1?[dates[0]]:
+    [...new Set(Array.from({length:n},(_,i)=>new Date(t0+(t1-t0)*i/(n-1)).toISOString().slice(0,10)))];
+  for(const d of labels) svg+=`<text x="${x(d)}" y="${bottom+22}" class="date-label" text-anchor="middle">${d.split("-").reverse().join("/")}</text>`;
+  svg+=`<g class="legend" transform="translate(${left},${height-15})">${graphOrder.map((c,i)=>`<text x="${i*66}" class="legend-${c}">● ${c}</text>`).join("")}
+     ${trend.length?`<text x="412" fill="${color}">– Trend</text>`:""}
+     ${hasStock?`<text x="540" fill="${stockColor}">● Stock</text>`:""}
+     </g></svg>`;
+  box.innerHTML=svg;
 }
 
 function renderTable(rows) {
@@ -437,7 +441,7 @@ function renderTable(rows) {
   tbody.innerHTML = "";
 
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="8">Aucune observation pour cette sélection.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9">Aucune observation pour cette sélection.</td></tr>`;
     return;
   }
 
@@ -458,7 +462,9 @@ function renderTable(rows) {
       <tr>
         <td><strong>${row.date}</strong></td>
         ${cells}
-        <td><button onclick='deleteObservationGroup(${JSON.stringify(row.ids)})'>Supprimer ligne</button></td>
+        <td>${row.stock ? `<strong style="color:#ffb454">${row.stock.availableCount.toLocaleString("fr-FR")}</strong>
+          <button class="mini-delete" onclick="deleteStockDate('${row.stock.observationDate}')" title="Supprimer le relevé de stock">×</button>` : "—"}</td>
+        <td>${row.ids.length?`<button onclick='deleteObservationGroup(${JSON.stringify(row.ids)})'>Supprimer prix</button>`:"—"}</td>
       </tr>
     `;
   });
@@ -477,7 +483,7 @@ async function deleteSingleObservation(id) {
 }
 
 async function deleteObservationGroup(ids) {
-  if (!confirm("Supprimer tout le relevé de cette ligne ?")) return;
+  if (!confirm("Supprimer les prix de cette ligne ? Le stock sera conservé.")) return;
 
   try {
     await api("POST", { type: "deleteObservations", ids });
@@ -513,7 +519,7 @@ async function deleteSelectedCardEverywhere() {
   }
 
   const ok = confirm(
-    `Supprimer complètement cette carte ?\n\n${card.nomCarte}\n${card.edition}\n${card.langue || "(langue vide)"}\n\nCela supprimera la carte suivie et toutes ses observations.`
+    `Supprimer complètement cette carte ?\n\n${card.nomCarte}\n${card.edition}\n${card.langue || "(langue vide)"}\n\nCela supprimera la carte suivie et ses observations de prix. Les relevés de stock indépendants seront conservés.`
   );
 
   if (!ok) return;
@@ -531,6 +537,89 @@ async function deleteSelectedCardEverywhere() {
   } catch (e) {
     log("Erreur : " + e.message);
   }
+}
+
+
+// Independent stock API. No stock is ever sent to addConditionObservations.
+let stockObservations = [];
+let stockLoaded = false;
+function stockNormalize(v) {
+  return String(v || "").trim().toLowerCase().normalize("NFC")
+    .replace(/[’‘`]/g, "'").replace(/\s+/g, " ");
+}
+function stockKey(card) {
+  let edition = stockNormalize(card.edition);
+  edition = ({fwb:"foreign white bordered","foreign white border":"foreign white bordered",
+    fbb:"foreign black bordered","foreign black border":"foreign black bordered"})[edition] || edition;
+  return JSON.stringify([stockNormalize(card.nomCarte), edition]);
+}
+function stockRows(card) {
+  return stockObservations.filter(s => stockKey(s) === stockKey(card))
+    .sort((a,b) => b.observationDate.localeCompare(a.observationDate));
+}
+function stockToday() {
+  return new Intl.DateTimeFormat("sv-SE", {timeZone:"Europe/Paris"}).format(new Date());
+}
+async function stockApi(method, body) {
+  const url = new URL($("apiUrl").value.trim());
+  if (!/\/market-data\/?$/.test(url.pathname)) throw new Error("URL API market-data non reconnue.");
+  url.searchParams.set("stock", "1");
+  const response = await fetch(url, {method, cache:"no-store", headers:{
+    "Content-Type":"application/json", "x-admin-password":$("password").value
+  }, body:body ? JSON.stringify(body) : undefined});
+  const data = await response.json();
+  if (!response.ok || !data.ok) throw new Error(data.error || "API stock indisponible.");
+  return data;
+}
+
+
+function mergeStockRows(rows, stocks) {
+  const map=new Map(rows.map(r=>[r.date,r]));
+  for(const s of stocks) {
+    if(!map.has(s.observationDate)) map.set(s.observationDate,{date:s.observationDate,ids:[],prices:{},observations:{}});
+    map.get(s.observationDate).stock=s;
+  }
+  return [...map.values()].sort((a,b)=>b.date.localeCompare(a.date));
+}
+function renderStockSummary(stocks) {
+  const latest=stocks[0],first=stocks[stocks.length-1];
+  $("summaryStock").textContent=latest?latest.availableCount.toLocaleString("fr-FR"):"—";
+  $("summaryStockCount").textContent=stockLoaded?stocks.length:"—";
+  $("summaryStockDate").textContent=latest?latest.observationDate:"—";
+  const delta=latest&&first?latest.availableCount-first.availableCount:0;
+  $("summaryStockChange").textContent=stocks.length<2?"—":first.availableCount>0?
+    (delta>0?"+":"")+(delta/first.availableCount*100).toFixed(1)+" %":
+    (delta>0?"+":"")+delta+" ex.";
+  $("stockSummaryHint").textContent=!stockLoaded?"Stock indisponible ou non chargé.":
+    stocks.length<2?"Stock de l’impression, toutes langues et tous états (sans foil). Au moins deux relevés pour une évolution.":
+    `Stock de l’impression, toutes langues et tous états (sans foil) · du ${first.observationDate} au ${latest.observationDate} · écart de ${delta>0?"+":""}${delta} ex. Une baisse ne signifie pas nécessairement des ventes.`;
+}
+async function selectObservationCard(card) {
+  selectedCard=card;
+  $("selectedCardKey").value=cardKey(card);
+  trendRows=[];
+  const token=++trendRequestId;
+  $("trendHint").textContent="Recherche du Trend Cardmarket…";
+  renderSelectedCard();
+  try {
+    const result=await stockApi("POST",{type:"trend",nomCarte:card.nomCarte,edition:card.edition,langue:card.langue});
+    if(token!==trendRequestId)return;
+    trendRows=(result.trend||[]).filter(p=>/^\d{4}-\d{2}-\d{2}$/.test(p.date)&&Number.isFinite(p.price)&&p.price>0);
+    $("trendHint").textContent=trendRows.length?"Trend Cardmarket issu de l’historique existant (pas une estimation).":"Aucun historique Trend pour cette référence. Les prix manuels restent affichés.";
+    renderSelectedCard();
+  } catch(e) {
+    if(token===trendRequestId) $("trendHint").textContent="Trend indisponible : "+e.message;
+  }
+}
+async function deleteStockDate(date) {
+  if(!selectedCard || !stockLoaded || !confirm("Supprimer uniquement le stock du "+date+" ?"))return;
+  const card=selectedCard;
+  try {
+    await stockApi("POST",{type:"delete",nomCarte:card.nomCarte,edition:card.edition,langue:card.langue,observationDate:date});
+    stockObservations=stockObservations.filter(s=>!(stockKey(s)===stockKey(card)&&s.observationDate===date));
+    if(selectedCard)renderSelectedCard();
+    log("Stock supprimé. Les prix sont inchangés.");
+  } catch(e){log("Erreur stock : "+e.message);}
 }
 
 loadSettings();

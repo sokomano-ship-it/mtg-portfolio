@@ -95,6 +95,13 @@ function cleanTrackedCard(body) {
 }
 
 module.exports = async function handler(req, res) {
+  // Opt-in route: stock requests never enter the existing pricing actions.
+  if (req.query?.stock === "1" || new URL(req.url || "/", "https://localhost").searchParams.get("stock") === "1") {
+    return require("../backend/marketStockStore").createStockHandler(
+      () => require("../backend/turso"), process.env
+    )(req, res);
+  }
+
   cors(res);
 
   if (req.method === "OPTIONS") return res.status(204).end();
