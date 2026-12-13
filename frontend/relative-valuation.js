@@ -8,6 +8,7 @@
   const colors={under:"#55cd95",over:"#f98084",normal:"#75a9e8",unclassified:"#8792a6"};
   const DEFAULT_API="https://mtg-portfolio-lac.vercel.app/api/market-data";
   let source=null, prepared=null, editions=[], selected=null, loaded=false, buildVersion=0;
+  let discovery=null, discoveryPage=0, printCache=new Map();
   const elem=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
   function status(message,error=false){$("status").textContent=message;$("status").dataset.error=String(error);}
   function option(value,label){const x=elem("option",label);x.value=value;return x;}
@@ -37,11 +38,17 @@
       if(!s.ok||!Array.isArray(s.stocks)||!o.ok||!Array.isArray(o.observations)||!Array.isArray(o.trackedCards)||!Array.isArray(w.watchlistCards))
         throw Error("Réponse incomplète : vérifie le déploiement de l'API stock et l'export de la watchlist.");
       source={stocks:s.stocks,observations:o.observations,trackedCards:Array.isArray(o.trackedCards)?o.trackedCards:undefined,watchlist:w.watchlistCards,generatedAt:w.generatedAt};
+      const [checklist,catalogue]=await Promise.allSettled([getJson("data/edition-checklist.json"),getJson("data/relative-discovery.json")]);
+      source.checklist=checklist.status==="fulfilled"?checklist.value:null;
+      source.catalogue=catalogue.status==="fulfilled"?catalogue.value:null;
+      printCache=new Map();discovery=M.discoveries(source);discoveryPage=0;
+      fillCatalogueControls();
       loaded=true;selected=null;
       await rebuild(true);
+      renderDiscovery();renderPrintings();
       if(prepared)status(num(prepared.total)+" impressions relevées dans Turso · "+num(s.stocks.length)+" relevés de stock · export des prix : "+(String(w.generatedAt||"").slice(0,10)||"date inconnue")+". Données chargées en lecture seule.");
     }catch(err){
-      ++buildVersion;source=null;prepared=null;editions=[];selected=null;loaded=false;historyStatus("");
+      ++buildVersion;source=null;prepared=null;editions=[];selected=null;loaded=false;historyStatus("");discovery=null;printCache.clear();renderDiscovery();renderPrintings();
       $("edition").replaceChildren(option("","Données indisponibles"));
       render();status("Erreur : "+err.message,true);
     }finally{$("load").disabled=false;}
@@ -250,9 +257,9 @@
       if(p.intraSignal&&p.intraSignal!=="unclassified")signal.append(elem("small",p.intraSignal===p.signal&&(p.signal==="under"||p.signal==="over")?"Confirmé en intra-édition (signal statistique)":"Intra-édition : "+labels[p.intraSignal]));
       if(p.weakPrice)signal.append(elem("small","Prix peu étayé"));
       tr.append(name,elem("td",eur(p.price)),elem("td",num(p.stock)),elem("td",p.stockDate+" ("+p.stockAge+" j)"),elem("td",eur(p.reference)),elem("td",p.editionFactor===null?"—":"×"+p.adjustmentFactor.toLocaleString("fr-FR",{maximumFractionDigits:3})),elem("td",pct(p.deviation)),
-        elem("td",p.peerStock===null?"—":num(p.peerStock)+" ("+p.peerCount+" · "+p.peerScope+")"),signal);root.append(tr);
+        elem("td",p.peerStock===null?"—":num(p.peerStock)+" ("+p.peerCount+" · "+p.peerScope+")"),signal,elem("td",pct(p.reprintDeviation??null),p.reprintSignal==="under"?"rv-under":p.reprintSignal==="over"?"rv-over":""));root.append(tr);
     }
-    if(!rows.length){const tr=elem("tr"),td=elem("td","Aucune carte correspondant aux filtres.");td.colSpan=9;tr.append(td);root.append(tr);}
+    if(!rows.length){const tr=elem("tr"),td=elem("td","Aucune carte correspondant aux filtres.");td.colSpan=10;tr.append(td);root.append(tr);}
   }
   function renderDetail(p){
     const box=$("detail");box.replaceChildren();box.hidden=!p;
@@ -270,6 +277,9 @@
     if(p.priceConfidence!==null)inner.append(elem("p","Confiance du moteur de prix existant : "+num(p.priceConfidence)+"/100 (distincte de la confiance statistique)."));
     if(p.weakPrice)inner.append(elem("p","Prix peu étayé : signal à confirmer avant toute décision."));
     else if(p.priceQuality==="historical")inner.append(elem("p","Snapshot historique : qualité du modèle de prix à cette date non documentée ici."));
+    if(p.reprintDeviation!==null&&p.reprintDeviation!==undefined)inner.append(elem("p","Même carte, autres éditions : "+eur(p.reprintReference)+" · écart "+pct(p.reprintDeviation)+" · "+p.reprintPeers+" autre(s) édition(s) · "+p.reprintQuality));
+    const compare=elem("button","Comparer les éditions de cette carte","rv-text-button");compare.type="button";
+    compare.addEventListener("click",()=>{$("print-name").value=p.name;renderPrintings();$("print-form").scrollIntoView();});inner.append(compare);
     const link=elem("a","Ouvrir les observations de cette carte (puis charger)");const url=new URL("market-observations.html",location.href);
     url.searchParams.set("rvCard",p.name);url.searchParams.set("rvEdition",p.edition);url.searchParams.set("rvLanguage",p.langue==="Toutes"?p.stockLanguage:p.langue);
     link.href=url.href;inner.append(link);box.append(inner);
@@ -277,6 +287,82 @@
   $("api").value=localGet("mtgApiUrl")||DEFAULT_API;
   $("password").value=localGet("mtgAdminPassword")||"";
   $("connect").addEventListener("submit",load);
+  function emptyTable(node,message,cols){
+    const tr=elem("tr"),td=elem("td",message);td.colSpan=cols;tr.append(td);node.replaceChildren(tr);
+  }
+  function editionLink(c){
+    const a=elem("a","Suivre dans Administration"),url=new URL("admin.html",location.href);
+    url.hash="trackNomCarte";a.title="Carte : "+c.name+" · "+c.edition+" · "+c.language;
+    // Do not invent a Cardmarket version number for artwork variants.
+    if(c.variantCount===1&&c.status!=="ambiguous"){
+      url.searchParams.set("rvTrackName",c.name);url.searchParams.set("rvTrackEdition",c.edition);url.searchParams.set("rvTrackLanguage",c.language);
+      url.searchParams.set("rvTrackMode",c.priceType==="indicative"?"automatic":"manual");
+    }
+    a.href=url.href;return a;
+  }
+  function fillCatalogueControls(){
+    const rows=M.catalogueRows(source),names=new Map();
+    for(const c of [...rows,...source.watchlist,...source.trackedCards]){
+      if(!M.excluded(c,true)&&c.nomCarte)names.set(M.baseName(c.nomBase||c.nomCarte),String(c.nomBase||c.nomCarte).replace(/\s*\(V\.\d+\)\s*$/i,""));
+    }
+    $("print-names").replaceChildren();
+    for(const name of [...names.values()].sort((a,b)=>a.localeCompare(b)))$("print-names").append(option(name,name));
+    const namesByEdition=new Map(rows.map(c=>[M.editionKey(c.edition),c.edition]));
+    $("discovery-edition").replaceChildren(option("*","Toutes éditions"));
+    for(const [key,name] of [...namesByEdition].sort((a,b)=>a[1].localeCompare(b[1])))$("discovery-edition").append(option(key,name));
+    $("discovery-edition").value="*";
+  }
+  function renderPrintings(){
+    const root=$("print-table"),query=$("print-name").value.trim(),grade=$("print-grade").value||"NM";
+    if(!source||!query){emptyTable(root,"Choisis une carte.",6);$("print-note").textContent=source?"Choisis une carte pour comparer ses impressions.":"Charge d'abord les données.";return;}
+    if(!printCache.has(grade))printCache.set(grade,M.analyze(M.prepare(source,{mode:grade+"Estimated",includeItalian:true}).rows,"adjusted").flatMap(e=>e.points));
+    const rows=M.comparePrintings(source,query,grade,{adjustedPoints:printCache.get(grade)});
+    if(!rows.length){emptyTable(root,"Aucune carte avec ce nom exact dans le périmètre.",6);$("print-note").textContent="Choisis un nom anglais dans les suggestions.";return;}
+    root.replaceChildren();
+    const favourable=rows.filter(r=>r.adjusted?.reprintSignal==="under"&&!r.adjusted.reprintQuality?.startsWith("Fragile")).sort((a,b)=>a.adjusted.reprintDeviation-b.adjusted.reprintDeviation)[0];
+    const cheapest=rows.filter(r=>r.priceType==="estimated"&&r.price!==null&&!r.weak).sort((a,b)=>a.price-b.price)[0];
+    $("print-note").textContent=rows.length+" impression(s) · "+(favourable?"Écart relatif le plus favorable : "+favourable.edition+" ("+pct(favourable.adjusted.reprintDeviation)+", "+favourable.adjusted.reprintQuality+"). ":"Aucune meilleure édition suffisamment étayée par les stocks comparables. ")+(cheapest?"Prix "+grade+" estimé le plus bas parmi les estimations étayées : "+cheapest.edition+" ("+eur(cheapest.price)+"). ":"")+"Les prix indicatifs/proxy ne sont pas comparés comme des prix "+grade+".";
+    for(const r of rows){
+      const tr=elem("tr"),identity=elem("td",r.edition),price=elem("td",eur(r.price)),stock=elem("td",num(r.stock)),relative=elem("td",pct(r.adjusted?.reprintDeviation??null),r.adjusted?.reprintSignal==="under"?"rv-under":r.adjusted?.reprintSignal==="over"?"rv-over":""),quality=elem("td");
+      identity.append(elem("small",r.name+(r.collectorNumber?" · #"+r.collectorNumber:"")+" · "+r.language));
+      const priceLabel=r.priceType==="estimated"?grade+" estimé":r.priceType==="proxy"?"Proxy "+r.sourceEdition+" · à vérifier":r.priceType==="indicative"?(r.priceSource||"Scryfall EUR")+" · sans grade":"Prix indisponible";
+      price.append(elem("small",priceLabel+(r.priceDate?" · "+r.priceDate:""),r.priceType==="proxy"?"rv-caution":""));
+      if(r.stockDate)stock.append(elem("small",r.stockDate+" · "+r.stockAge+" j",r.stockAge>180?"rv-caution":""));
+      if(r.adjusted?.reprintPeers)relative.append(elem("small",r.adjusted.reprintPeers+" autre(s) édition(s) · "+r.adjusted.reprintQuality));
+      quality.append(elem("small",r.owned?"En collection":r.tracked?"Suivie":r.status==="ambiguous"?"Variante à vérifier":"Non suivie"));
+      if(r.priceType==="estimated"&&r.weak)quality.append(elem("small","Prix peu étayé","rv-caution"));
+      if(!r.tracked)quality.append(editionLink(r));
+      tr.append(identity,price,stock,elem("td",pct(r.adjusted?.deviation??null)),relative,quality);root.append(tr);
+    }
+  }
+  function renderDiscovery(){
+    const root=$("discovery-table"),note=$("discovery-note");
+    if(!discovery){note.textContent="Catalogue et suivi non chargés.";emptyTable(root,"Aucune donnée chargée.",5);$("discovery-page").textContent="—";$("discovery-next").disabled=true;$("discovery-prev").disabled=true;return;}
+    const mode=$("discovery-mode").value||"above",edition=$("discovery-edition").value||"*",query=M.baseName($("discovery-search").value);
+    const direct=discovery.above.filter(c=>c.priceType!=="proxy"),proxy=discovery.above.filter(c=>c.priceType==="proxy"),crossed=direct.filter(c=>c.crossedAt);
+    note.textContent=discovery.covered+" impressions cataloguées · "+direct.length+" au seuil (prix indicatif propre) · "+crossed.length+" franchissements constatés · "+proxy.length+" candidates proxy à vérifier · "+discovery.missing.length+" sans prix récent ou proxy sous le seuil. Aucun suivi n'est ajouté ou retiré automatiquement.";
+    if(!source.catalogue?.rows?.length)note.textContent+=" Premier relevé ou export quotidien indisponible : le catalogue existant est utilisé ; pas de franchissement inventé.";
+    const rows=(mode==="missing"?discovery.missing:mode==="proxy"?proxy:mode==="crossed"?crossed:discovery.above).filter(c=>(edition==="*"||M.editionKey(c.edition)===edition)&&(!query||M.baseName(c.nomCarte).includes(query)));
+    const size=50,pages=Math.max(1,Math.ceil(rows.length/size));discoveryPage=Math.min(discoveryPage,pages-1);
+    $("discovery-page").textContent=(discoveryPage+1)+" / "+pages+" · "+rows.length+" résultats";
+    $("discovery-prev").disabled=discoveryPage===0;$("discovery-next").disabled=discoveryPage>=pages-1;
+    if(!rows.length){emptyTable(root,"Aucune carte correspondant à cette sélection.",5);return;}
+    root.replaceChildren();
+    for(const c of rows.slice(discoveryPage*size,(discoveryPage+1)*size)){
+      const tr=elem("tr"),identity=elem("td",c.nomCarte),action=elem("td");
+      identity.append(elem("small",c.edition+" · "+c.language+(c.collectorNumber?" · #"+c.collectorNumber:"")));
+      const compare=elem("button","Comparer","rv-text-button");compare.type="button";compare.addEventListener("click",()=>{$("print-name").value=c.nomCarte;renderPrintings();$("print-form").scrollIntoView();});identity.append(compare);
+      const label=c.priceType==="proxy"?"Proxy "+c.sourceEdition:c.priceType==="indicative"?(c.priceSource||"Scryfall EUR")+" · sans grade":"Pas de prix propre";
+      action.append(elem("small",c.status==="ambiguous"?"Variante / association à vérifier":"Non suivie"),editionLink({...c,name:c.nomCarte}));
+      tr.append(identity,elem("td",eur(positivePrice(c.price))),elem("td",label+(c.priceDate?" · "+c.priceDate:""),c.priceType==="proxy"?"rv-caution":""),elem("td",mode==="missing"?"À vérifier":c.crossedAt?"Franchi le "+c.crossedAt:c.priceType==="proxy"?"À vérifier manuellement":"Au seuil · date de franchissement inconnue"),action);root.append(tr);
+    }
+  }
+  const positivePrice=v=>Number(v)>0&&Number.isFinite(Number(v))?Number(v):null;
+  $("print-form").addEventListener("submit",e=>{e.preventDefault();renderPrintings();});
+  $("print-grade").addEventListener("change",renderPrintings);
+  for(const id of ["discovery-mode","discovery-edition","discovery-search"])$(id).addEventListener(id==="discovery-search"?"input":"change",()=>{discoveryPage=0;renderDiscovery();});
+  $("discovery-prev").addEventListener("click",()=>{if(discoveryPage>0)discoveryPage--;renderDiscovery();});
+  $("discovery-next").addEventListener("click",()=>{discoveryPage++;renderDiscovery();});
   for(const id of ["mode","language","age","italian","timing","comparison","weak"])$(id).addEventListener("change",()=>rebuild());
   for(const id of ["edition","filter-edition","min","max","owned","log"])$(id).addEventListener("change",()=>render());
   $("search").addEventListener("input",()=>renderTable(displayPoints()));

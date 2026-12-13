@@ -81,6 +81,11 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
 
+      - name: Refresh independent discovery catalogue
+        if: github.event_name != 'push'
+        continue-on-error: true
+        run: node backend/buildRelativeDiscovery.js
+
       - name: Commit generated files
         if: github.event_name != 'push'
         run: |
@@ -89,6 +94,7 @@ jobs:
 
           git add frontend/data/cards.json
           git add frontend/data/watchlist.json
+          if [ -f frontend/data/relative-discovery.json ]; then git add frontend/data/relative-discovery.json; fi
           git add frontend/data/opportunities.json
           
           git add frontend/data/portfolio-summary.json

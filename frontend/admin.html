@@ -2142,6 +2142,16 @@ $("stockDate").value=stockToday();
 $("stockDate").max=stockToday();
 loadSettings();
 loadPortfolio();
+// From the independent relative valuation catalogue: prefill only, never save.
+{
+  const rv = typeof location !== "undefined" ? new URL(location.href).searchParams : null;
+  if (rv && rv.has("rvTrackName") && rv.has("rvTrackEdition") && rv.has("rvTrackLanguage")) {
+    $("trackNomCarte").value = rv.get("rvTrackName");
+    $("trackEdition").value = rv.get("rvTrackEdition");
+    $("trackLangue").value = rv.get("rvTrackLanguage");
+    $("trackPriceMode").value = rv.get("rvTrackMode") === "automatic" ? "automatic" : "manual";
+  }
+}
 </script>
 </body>
 </html>

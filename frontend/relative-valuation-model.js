@@ -10,9 +10,10 @@
   const MIN_SAMPLE = 10;
   const POWER = new Set(["black lotus","ancestral recall","time walk","timetwister","mox pearl","mox sapphire","mox jet","mox ruby","mox emerald"]);
   const norm = v => String(v ?? "").trim().toLowerCase().normalize("NFC").replace(/[’‘`]/g,"'").replace(/\s+/g," ");
-  const editionKey = v => ({"fbb":"foreign black bordered","foreign black border":"foreign black bordered","fwb":"foreign white bordered","foreign white border":"foreign white bordered"})[norm(v)] || norm(v);
+  const editionKey = v => ({"fbb":"foreign black bordered","foreign black border":"foreign black bordered","fwb":"foreign white bordered","foreign white border":"foreign white bordered","renaissance italian":"rinascimento"})[norm(v)] || norm(v);
   const langKey = v => ({"en":"english","fr":"french","it":"italian","de":"german","es":"spanish","anglais":"english","français":"french","italien":"italian","allemand":"german"})[norm(v)] || norm(v);
   const stockKey = c => JSON.stringify([norm(c.nomCarte),editionKey(c.edition)]);
+  const baseName = v => norm(String(v ?? "").replace(/\s*\(V\.\d+\)\s*$/i,""));
   const priceKey = c => JSON.stringify([stockKey(c),langKey(c.langue)]);
   const isItalian = c => /\bitalian\b|\bitalien(ne)?\b|rinascimento/.test(editionKey(c.edition));
   const positive = n => Number.isFinite(Number(n)) && Number(n)>0 ? Number(n) : null;
@@ -70,7 +71,7 @@
     "renaissance italian"
   ]);
   function excluded(c,includeItalian) {
-    return !PERIOD_EDITIONS.has(editionKey(c.edition)) || POWER.has(norm(c.nomCarte)) ||
+    return !PERIOD_EDITIONS.has(editionKey(c.edition)) || POWER.has(baseName(c.nomCarte)) ||
       (!includeItalian&&isItalian(c));
   }
   function isOwned(c) { return c.owned===true||Number(c.quantityOwned)>0; }
@@ -178,7 +179,7 @@
       card:c,langue:language,evidenceDate:evidence?dateOnly(evidence.observationDate):null,quality};
   }
   function prepare(input, overrides={}) {
-    const opts={today:parisToday(),maxAge:365,mode:"NMEstimated",language:"auto",timing:"current",includeItalian:false,includeWeak:true,...overrides};
+    const opts={today:parisToday(),maxAge:365,mode:"NMEstimated",language:"auto",timing:"current",includeItalian:true,includeWeak:true,...overrides};
     const {today,maxAge,mode,includeItalian,timing}=opts;
     const stocks=groupBy((input.stocks||[]).filter(validStock),stockKey);
     const allCards=trackedUniverse(input);
@@ -212,7 +213,7 @@
       const semester=stock.observationDate.slice(0,4)+" S"+(Number(stock.observationDate.slice(5,7))<=6?1:2);
       const cohortKey=JSON.stringify([editionKey(stock.edition),mode==="trend"?"all":langKey(p.langue),timing==="atStock"?semester:"current"]);
       const cohortName=stock.edition+(mode==="trend"?"":" · "+p.langue)+(timing==="atStock"?" · "+semester:"");
-      rows.push({key,name:stock.nomCarte,edition:stock.edition,editionKey:editionKey(stock.edition),cohortKey,cohortName,semester,
+      rows.push({key,name:stock.nomCarte,baseName:baseName(p.card.nomBase||stock.nomCarte),edition:stock.edition,editionKey:editionKey(stock.edition),cohortKey,cohortName,semester,
         stock:stock.availableCount,stockDate:stock.observationDate,stockAge,
         freshness:ageConfidence(stockAge),timing,priceGap:Math.abs(age(p.priceDate,stock.observationDate)),
         previousStock:previous?.availableCount??null,previousDate:previous?.observationDate??null,
@@ -366,9 +367,126 @@
       const sub=groupBy(group,subgroupOf);
       const model=mode==="adjusted"?fitAdjusted(group):fit(group);
       result.push({key:JSON.stringify(["global",mode,period]),name:"Toutes éditions"+(period==="current"?" · actuel":" · "+period),
-        model,mode,points:group.map(r=>classify(r,group,model,mode,sub.get(subgroupOf(r))||[],intraIndex.get(r.key)))});
+        model,mode,points:withReprints(group.map(r=>classify(r,group,model,mode,sub.get(subgroupOf(r))||[],intraIndex.get(r.key))),mode)});
     }
     return result.sort((a,b)=>b.points.length-a.points.length||a.name.localeCompare(b.name));
   }
-  return {stockKey,editionKey,langKey,parisToday,prepare,fit,fitAdjusted,analyze,peerCompare,ageConfidence,MIN_SAMPLE};
+  // Same-card, different-edition signal: compare residual price/reference ratios.
+  // The candidate is excluded from its own same-card baseline, and each other
+  // edition contributes once, irrespective of the number of artwork variants.
+  function withReprints(points,mode) {
+    const byName=groupBy(points,p=>baseName(p.baseName||p.name));
+    return points.map(p=>{
+      const empty={reprintReference:null,reprintDeviation:null,reprintPeers:0,reprintSignal:null,reprintQuality:null};
+      if(mode!=="adjusted"||!p.reference||p.stock<=0)return {...p,...empty};
+      const peers=(byName.get(baseName(p.baseName||p.name))||[]).filter(q=>q.editionKey!==p.editionKey&&q.reference>0&&q.stock>0&&Math.abs(age(q.stockDate,p.stockDate))<=90&&
+        Math.abs(age(q.priceDate,p.priceDate))<=30);
+      const byEdition=groupBy(peers,q=>q.editionKey);
+      if(!byEdition.size)return {...p,...empty};
+      const ratios=[...byEdition.values()].map(g=>median(g.map(q=>Math.log(q.price/q.reference))));
+      const ref=p.reference*Math.exp(median(ratios));
+      if(!positive(ref))return {...p,...empty};
+      const ratio=p.price/ref,delta=(ratio-1)*100;
+      const weak=p.weakPrice||p.editionN<3||p.cohortN<6||p.stockAge>180||peers.some(q=>q.weakPrice||q.editionN<3||q.cohortN<6||q.stockAge>180);
+      return {...p,reprintReference:ref,reprintDeviation:delta,reprintPeers:byEdition.size,
+        reprintSignal:ratio<1/1.3?"under":ratio>1.3?"over":"normal",
+        reprintQuality:weak?"Fragile · prix, stock ou édition":byEdition.size<2?"Exploratoire · une autre édition":"Comparaison indicative"};
+    });
+  }
+  function languageHint(edition) {
+    const k=editionKey(edition);
+    if(isItalian({edition}))return "Italian";
+    if(["foreign black bordered","foreign white bordered","renaissance","renaissance french"].includes(k))return "French";
+    if(k==="renaissance german")return "German";
+    return "English";
+  }
+  // Catalogue export is independent of the owned/tracked price engine. A proxy
+  // is only a candidate to verify manually, never a real price or model input.
+  function catalogueFallback(checklist) {
+    if(!Array.isArray(checklist?.editions))return [];
+    const rows=[], lookup=new Map();
+    for(const e of checklist.editions)for(const c of e.cards||[]){
+      if(c.scryfallId&&positive(c.indicativePriceEur))lookup.set(JSON.stringify([editionKey(e.name),c.scryfallId]),positive(c.indicativePriceEur));
+    }
+    const proxies={"foreign white bordered":"revised","legends italian":"legends","the dark italian":"the dark"};
+    for(const e of checklist.editions)for(const c of e.cards||[]){
+      const entry={edition:e.name,nomCarte:c.name,collectorNumber:c.collectorNumber||"",scryfallId:c.scryfallId||null,
+        key:c.key||JSON.stringify([editionKey(e.name),c.scryfallId||c.collectorNumber||c.name]),language:languageHint(e.name),variant:c.variant||"",owned:Number(c.owned)>0};
+      if(excluded(entry,true)||c.category==="token")continue;
+      const proxy=proxies[editionKey(e.name)],direct=proxy?null:positive(c.indicativePriceEur);
+      const proxyPrice=proxy&&c.scryfallId&&!String(c.key||"").includes("|custom:")?lookup.get(JSON.stringify([proxy,c.scryfallId])):null;
+      rows.push({...entry,price:direct??proxyPrice??null,priceType:direct?"indicative":proxyPrice?"proxy":"missing",
+        sourceEdition:proxyPrice?proxy:e.name,priceSource:"Scryfall EUR",priceDate:dateOnly(checklist.generatedAt),crossedAt:null});
+    }
+    return rows;
+  }
+  function catalogueRows(input) {
+    const fallback=catalogueFallback(input.checklist);
+    const rows=Array.isArray(input.catalogue?.rows)?input.catalogue.rows.filter(c=>c.nomCarte&&c.edition&&!excluded(c,true)):[];
+    const fresh=recent(input.catalogue?.generatedAt,input.today||parisToday(),14);
+    if(!fresh||!rows.length)return fallback;
+    // Current catalogue export can contain extra printings, e.g. Rinascimento.
+    // Do not duplicate the fallback if the same edition was freshly exported.
+    const covered=new Set(rows.map(c=>editionKey(c.edition)));
+    return [...rows,...fallback.filter(c=>!covered.has(editionKey(c.edition)))];
+  }
+  function catalogueIndex(input) {
+    const rows=catalogueRows(input), universe=trackedUniverse(input).filter(c=>!excluded(c,true));
+    const nameKey=c=>JSON.stringify([editionKey(c.edition),baseName(c.nomBase||c.nomCarte)]);
+    const byName=groupBy(universe,nameKey), catalogNames=groupBy(rows,nameKey);
+    return rows.map(c=>{
+      const candidates=byName.get(nameKey(c))||[], variants=catalogNames.get(nameKey(c))||[];
+      const exact=candidates.filter(v=>c.scryfallId&&v.scryfallId===c.scryfallId);
+      // A shared Scryfall id across several catalog variants is not sufficient.
+      const idUnique=c.scryfallId&&variants.filter(v=>v.scryfallId===c.scryfallId).length===1;
+      const matches=idUnique&&exact.length?exact:variants.length===1?candidates:[];
+      const status=matches.length||(!Array.isArray(input.watchlist)&&c.owned)?"followed":candidates.length?"ambiguous":"unfollowed";
+      return {...c,status,matches,variantCount:variants.length};
+    });
+  }
+  function discoveries(input,threshold=5) {
+    const rows=catalogueIndex(input),today=input.today||parisToday();
+    const unfollowed=rows.filter(c=>c.status!=="followed");
+    const above=unfollowed.filter(c=>positive(c.price)>=threshold&&recent(c.priceDate,today,14))
+      .sort((a,b)=>(a.priceType==="proxy")-(b.priceType==="proxy")||Boolean(b.crossedAt)-Boolean(a.crossedAt)||b.price-a.price||a.nomCarte.localeCompare(b.nomCarte));
+    return {above,missing:unfollowed.filter(c=>!positive(c.price)||!recent(c.priceDate,today,14)||c.priceType==="proxy"&&c.price<threshold),
+      covered:rows.length,unfollowed:unfollowed.length};
+  }
+  function comparePrintings(input,query,grade="NM",options={}) {
+    if(!["NM","EX"].includes(grade))throw Error("Grade non reconnu");
+    const today=options.today||parisToday(), name=baseName(query);
+    if(!name)return [];
+    const universe=trackedUniverse(input).filter(c=>!excluded(c,true));
+    const directById=groupBy(universe.filter(c=>directTrend(c)),c=>String(c.cardmarketId));
+    const sharedIds=new Set([...directById].filter(([,g])=>new Set(g.map(stockKey)).size>1).map(([id])=>id));
+    const current=options.adjustedPoints||analyze(prepare(input,{today,mode:grade+"Estimated",includeItalian:true}).rows,"adjusted").flatMap(e=>e.points);
+    const adjusted=new Map(current.map(p=>[p.key,p]));
+    const stocks=groupBy((input.stocks||[]).filter(s=>validStock(s)&&age(s.observationDate,today)>=0),stockKey);
+    const observations=groupBy(input.observations||[],stockKey);
+    const byPrinting=groupBy(universe.filter(c=>baseName(c.nomBase||c.nomCarte)===name),stockKey);
+    const result=[];
+    for(const [key,matches] of byPrinting){
+      const latest=(stocks.get(key)||[]).sort((a,b)=>b.observationDate.localeCompare(a.observationDate))[0];
+      const valid=latest&&new Set(stocks.get(key).filter(s=>s.observationDate===latest.observationDate).map(s=>s.availableCount)).size===1;
+      const stock=valid?latest:null;
+      const p=chooseGrade(matches,observations.get(key)||[],stock||{langue:languageHint(matches[0].edition)},input.generatedAt,
+        {today,mode:grade+"Estimated",timing:"current",language:"auto"},new Map(),sharedIds);
+      const card=p?.card||matches[0],a=adjusted.get(key);
+      const confidence=p&&p.card.pricingConfidence!==null&&p.card.pricingConfidence!==undefined&&Number.isFinite(Number(p.card.pricingConfidence))?Number(p.card.pricingConfidence):null;
+      result.push({name:card.nomCarte,edition:card.edition,language:p?.langue||card.langue,price:p?.price??null,
+        priceType:p?"estimated":"missing",priceDate:p?.priceDate||null,weak:p?.quality==="indirect_unconfirmed"||(confidence!==null&&confidence<50),
+        owned:matches.some(isOwned),tracked:true,stock:stock?.availableCount??null,stockDate:stock?.observationDate||null,stockAge:stock?age(stock.observationDate,today):null,
+        adjusted:a&&p&&a.price===p.price&&langKey(a.langue)===langKey(p.langue)?a:null,collectorNumber:"",key});
+    }
+    for(const c of catalogueIndex(input).filter(c=>baseName(c.nomCarte)===name&&c.status!=="followed")){
+      result.push({name:c.nomCarte,edition:c.edition,language:c.language,price:recent(c.priceDate,today,14)?positive(c.price):null,
+        priceType:c.priceType,priceDate:c.priceDate,weak:true,owned:false,tracked:false,stock:null,stockDate:null,stockAge:null,
+        adjusted:null,collectorNumber:c.collectorNumber,key:c.key,status:c.status,sourceEdition:c.sourceEdition,priceSource:c.priceSource,variantCount:c.variantCount});
+    }
+    result.sort((a,b)=>(a.adjusted?.reprintDeviation??Infinity)-(b.adjusted?.reprintDeviation??Infinity)||
+      (a.priceType!=="estimated")-(b.priceType!=="estimated")||(a.price??Infinity)-(b.price??Infinity)||a.edition.localeCompare(b.edition));
+    return result;
+  }
+  return {stockKey,editionKey,langKey,baseName,excluded,languageHint,parisToday,prepare,fit,fitAdjusted,analyze,peerCompare,ageConfidence,MIN_SAMPLE,
+    withReprints,catalogueFallback,catalogueRows,catalogueIndex,discoveries,comparePrintings};
 });

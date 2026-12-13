@@ -1,175 +1,112 @@
-# Module Valorisation relative V3 — MTG Portfolio
+# Valorisation relative V4 — réimpressions et découverte des cartes
 
-## Installation (Windows CMD)
+Mise à jour incrémentale par-dessus la V3. Aucun changement aux algorithmes
+existants de prix, au radar, au classeur Excel, aux tables SQLite/Turso ou aux
+saisies. Les trois modes V3 restent disponibles. Les éditions italiennes sont
+activées par défaut ; Alpha, Beta et Power 9 restent exclus.
 
-Ce ZIP incrémental nécessite le module V2 déjà installé. Il remplace uniquement
-les quatre fichiers du module, ses deux fichiers de tests et ce guide.
-Aucune page de navigation, réécriture Vercel ou donnée existante n'est remplacée.
-Sauvegarder ou committer les modifications en cours avant extraction.
+## Installation Windows (CMD)
 
-Placer le ZIP dans le dossier Documents puis exécuter dans CMD :
-
+Vérifier que les modifications locales sont sauvegardées avant de commencer :
 ```cmd
 cd /d C:\Users\sokom\Documents\mtg-portfolio2
 git status --short
-tar -xf ..\mtg-portfolio-valorisation-relative-v3.zip
-node --test backend\tests\relativeValuation.test.js backend\tests\relativeValuationPage.test.js
-git add frontend/relative-valuation.html frontend/relative-valuation.css frontend/relative-valuation-model.js frontend/relative-valuation.js backend/tests/relativeValuation.test.js backend/tests/relativeValuationPage.test.js INSTALLATION-VALORISATION-RELATIVE.md
+git pull --rebase origin main
+```
+
+Si Git refuse à cause de modifications locales non commitées, les sauvegarder
+séparément (commit, ou stash sans perte) avant le rebase. Ne jamais forcer le push.
+Placer le fichier ZIP dans Documents. Puis :
+
+```cmd
+tar -xf ..\mtg-portfolio-valorisation-relative-v4.zip
+git apply --check --ignore-whitespace INTEGRATION-VALORISATION-V4.patch
+git apply --ignore-whitespace INTEGRATION-VALORISATION-V4.patch
+node --test backend\tests\relativeValuation.test.js backend\tests\relativeValuationPage.test.js backend\tests\relativeDiscovery.test.js
+git add frontend/relative-valuation* backend/tests/relativeValuation* backend/tests/relativeDiscovery.test.js backend/buildRelativeDiscovery.js frontend/admin.html .github/workflows/daily-pages-update.yml INSTALLATION-VALORISATION-RELATIVE.md
 git diff --cached --stat
-git commit -m "Improve relative valuation with edition-adjusted model V3"
+git commit -m "Add reprint comparison and daily card discovery V4"
 git pull --rebase origin main
 git push origin main
 ```
 
-Si des modifications sans rapport avec ce module sont déjà indexées, les traiter
-séparément avant le commit. Ne pas poursuivre si les tests échouent ou si le
-rebase rencontre un conflit.
+Arrêter dès qu'une commande affiche une erreur. Le fichier PATCH ajoute deux
+blocs ciblés dans le workflow quotidien et un préremplissage du formulaire
+d'administration ; il ne remplace pas ces fichiers. Le premier `git apply --check`
+valide sa compatibilité avec les fichiers réellement présents sur la machine.
+Ne pas appliquer deux fois le patch. Le commit ne doit contenir que les
+modifications voulues ; ne pas utiliser `git add .`.
 
-Ne pas lancer un import Excel ou une migration de base pour ce module. Les workflows
-existants se déclenchent normalement lors du push. Une fois GitHub Pages et Vercel
-redéployés, ouvrir l'onglet « Valorisation relative ». Saisir le mot de passe
-d'administration habituel si celui-ci n'est pas déjà mémorisé par le navigateur,
-puis cliquer « Charger / actualiser ».
+Le push normal publie déjà l'interface avec le catalogue existant. Le premier
+rafraîchissement de découverte intervient au prochain lancement programmé de
+« Daily Portfolio Update and Pages Deploy », ou lors d'un lancement manuel de
+ce workflow. Pas besoin de Sync Excel. Le nouveau script peut aussi être testé
+localement avec `node backend/buildRelativeDiscovery.js` (connexion Internet
+nécessaire). Il ne modifie que `frontend/data/relative-discovery.json`.
+Si le script échoue, la publication normale continue et le fichier précédent
+est conservé. Le nouveau fichier est commité dans le workflow quotidien
+uniquement lorsqu'il existe.
 
-## Fichiers
+## Comparateur de la même carte
 
-Fichiers modifiés par le ZIP V3 :
-- frontend/relative-valuation.html
-- frontend/relative-valuation.css
-- frontend/relative-valuation-model.js
-- frontend/relative-valuation.js
-- backend/tests/relativeValuation.test.js
-- backend/tests/relativeValuationPage.test.js
-- ce guide
+Saisir un nom anglais, par exemple Meekstone, puis sélectionner NM ou EX.
+La comparaison rassemble les impressions du périmètre, qu'elles soient ou non
+possédées/suivies, indépendamment des filtres du graphique. Pour les impressions
+possédées/suivies, afficher le prix estimé NM/EX existant (sans recalcul), le stock
+réel et sa date si disponibles, l'écart global ajusté et l'écart même carte.
+Les autres impressions ont un prix de catalogue distinct, indicatif et sans
+grade, ou un prix indisponible ; aucun stock n'est fabriqué.
 
-Les boutons de navigation et les réécritures Vercel de la V2 sont conservés
-sans modification.
+Le signal supplémentaire compare le rapport (prix / référence globale ajustée)
+de l'impression à la médiane des rapports de ses autres éditions.
+L'impression elle-même et les variantes de sa propre édition sont exclues de
+la référence ; chaque autre édition contribue une fois par médiane. Les stocks
+doivent être à au plus 90 jours d'écart et les dates de prix à 30 jours d'écart.
+Les stocks nuls, manquants ou sans référence globale ne peuvent pas être classés.
+Seuil multiplicatif ×1,30 pour un signal sous/sur-coté ; faible confiance si
+les relevés ont plus de 180 jours, les prix sont peu étayés ou les petits groupes
+peu documentés. Un seul autre groupe donne un résultat exploratoire.
+La courbe V3 ne change pas : l'écart même carte est distinct, réduit en partie
+l'effet commun de la jouabilité, et ne mesure pas la demande ni la rentabilité.
+Le comparateur affiche le prix estimé le plus bas parmi ceux suffisamment
+étayés et, s'il existe, l'écart relatif le plus favorable non marqué fragile.
 
-Aucun changement apporté aux fichiers de prix, scripts de valorisation, moteur
-Bayes, données JSON, base SQLite, classeur Excel, code d'API, workflows ou stockage Turso.
-Le module effectue deux GET authentifiés via l'API existante (stocks et observations /
-cartes suivies) et lit data/watchlist.json. En mode historique, il lit en plus, à la
-demande, les caches existants data/estimated-price-history.json et
-data/tracked-price-history.json. Aucun POST, nouvel endpoint, nouvelle table,
-nouvelle saisie manuelle ni dépendance. Les GET utilisent l'API telle qu'elle existe déjà.
+## Découverte à 5 € ou plus
 
-## Périmètre et valeurs par défaut
+- Toutes les éditions déjà présentes dans le catalogue de collection, y compris
+  Legends Italian et The Dark Italian. Le script ajoute Rinascimento
+  (Renaissance italienne) si le catalogue de cette édition peut être téléchargé.
+- Compare au seuil les impressions non possédées et non suivies. Les variantes
+  dont l'association est ambiguë sont signalées à vérifier.
+- Prix indicatif non-foil, sans grade : Trend Cardmarket si Scryfall permet de
+  rattacher un identifiant de produit exact à l'impression ; sinon prix EUR
+  Scryfall. Les références partagées entre éditions sont signalées indirectes.
+- FWB : référence Revised séparée, jamais présentée comme prix propre.
+  Legends Italian/The Dark Italian : prix propre indicatif seulement si un
+  identifiant de produit distinct de l'anglais est attesté dans les données ;
+  sinon référence anglaise à vérifier. Un prix proxy ne constitue jamais un
+  franchissement constaté. Certaines impressions italiennes peuvent rester
+  sans prix propre ; une référence proxy sous 5 € peut masquer un prix propre
+  plus élevé. La vue « Prix manquants / proxy sous le seuil » permet de les
+  repérer pour vérification manuelle.
+- Un franchissement nécessite deux relevés comparables : ancien prix positif
+  strictement inférieur à 5 €, nouveau prix supérieur ou égal à 5 €, même
+  impression et même source de prix directe. Le premier relevé au-dessus du
+  seuil est indiqué comme « au seuil », sans inventer une date de franchissement.
+  Une bascule de source n'est pas assimilée à une hausse.
+- La liste se met à jour au chargement, d'après les cartes possédées et
+  suivies. Aucun ajout/retrait automatique, y compris quand une carte suivie
+  repasse sous 5 €. Le lien Administration préremplit la fiche lorsqu'il n'y a
+  pas d'ambiguïté de variante ; il faut confirmer soi-même l'enregistrement.
+  En cas de variante, le numéro du catalogue reste affiché pour vérifier la
+  version Cardmarket avant de l'ajouter. Aucun prix ni stock n'est écrit.
 
-- Cartes de la collection et cartes suivies dans l'administration. La liste suivie
-  est lue en direct via l'API. Une observation de stock seule ne suffit pas si la
-  carte n'est plus suivie ni possédée.
-- Éditions dans la période d'Unlimited à Urza's Destiny, y compris les rééditions
-  et éditions annexes de cette période si présentes dans les cartes suivies.
-  Alpha, Beta, Power 9 exclus. Éditions italiennes désactivées par défaut.
-- Prix estimé NM existant par défaut, EX accessible. OFFRES observées NM/EX et
-  Trend direct de l'impression sont des modes secondaires.
-- Stock total déclaré, toutes langues et tous états, sans foil ; un seul stock
-  par impression. Aucun inventaire NM/EX n'est fabriqué.
-- Langue automatique : langue sélectionnée lors du relevé lorsqu'elle est
-  possédée/suivie ; sinon anglais, puis français, puis autre langue suivie.
-  Possibilité de sélectionner une langue explicitement. Le mode intra-édition conserve une courbe par édition et langue du prix.
-  Le mode global ajusté tient compte de ces effets ; les prix NM et EX ne sont
-  jamais mélangés.
-- Prix affichés de 5 à 500 € par défaut (modifiables). Échantillon de référence
-  indépendant du filtre de prix et de l'affichage de la collection.
+## Vérifications
 
-## Stocks semestriels (ou moins fréquents)
-
-L'ancienneté maximale du stock est de 365 jours par défaut ; le filtre permet
-90/180/270/365 jours. Le dernier stock est utilisé tel quel, jamais interpolé
-ou augmenté/diminué en fonction des prix ou de la date. La confiance indicative
-est affichée : 100 % jusqu'à 90 j, 80 % jusqu'à 180 j, 50 % jusqu'à 270 j,
-25 % au-delà. Ces coefficients ne sont pas des probabilités et ne modifient ni
-le stock ni le prix. Un stock de plus de 180 jours est marqué comme ancien dans
-le graphique et son âge figure dans les classements.
-
-Deux temporalités :
-
-1. **Prix actuel / dernier stock** : le prix publié est lu dans la watchlist
-   existante (export datant de 14 j maximum). Une estimation directe d'une
-   impression est utilisable même sans observation manuelle. Une estimation publiée indirecte ou manuelle (FWB par exemple) est également
-   utilisable, mais marquée comme peu étayée en l’absence d’observation propre du
-   même grade/langue datant de 365 j maximum. Les prix avec score de confiance
-   inférieur à 50, lorsqu’il est connu, sont aussi signalés. On peut exclure ces
-   estimations de l’analyse en décochant la case correspondante.
-   Aucun Trend de substitution Revised n'est utilisé directement. Les offres
-   observées actuelles doivent dater de 180 jours maximum. Le prix et le stock
-   sont datés, avec le décalage affiché ; l'analyse est indicative.
-
-2. **Prix à la date du relevé** : l'historique NM/EX existant est téléchargé
-   uniquement lorsqu'on sélectionne ce mode. On associe le dernier snapshot du
-   même grade/impression/langue à la date du stock (ou dans les 30 jours
-   précédents), jamais après. Aucun fallback vers le prix estimé générique
-   ni vers un prix futur. En mode offres observées, règle de 30 jours identique.
-   Les courbes sont toujours séparées par semestre ; le mode intra-édition
-   les sépare également par édition et langue.
-   Si aucun historique valable n'est disponible, la carte n'est pas classée dans
-   ce mode ; utiliser « prix actuel » ou « offre observée » si disponible.
-   Le Trend historique n'est pas proposé ici pour éviter une série de
-   références non vérifiées.
-
-## Trois modes de comparaison
-
-- **Global ajusté, par défaut** : toutes les éditions et langues éligibles
-  contribuent à une référence commune avec une pente décroissante robuste
-  estimée à l'intérieur des groupes édition/langue. Puis les différences de
-  niveau entre langues et éditions sont estimées à partir des résidus. L'effet
-  des petits échantillons est rapproché de zéro (rétrécissement partiel,
-  poids n/(n+12) pour les langues et interactions, n/(n+8) pour les éditions).
-  Ces paramètres exploratoires évitent de surajuster les petites éditions.
-  L'effet n'indique pas un tirage historique ni un lien causal.
-  Une édition avec peu de relevés peut obtenir des signaux, avec une confiance
-  limitée et uniquement si la relation commune et le support de stocks sont
-  suffisants.
-- **Global brut** : toutes éditions confondues sans correction. Diagnostic
-  à comparer au modèle ajusté, pas un classement prioritaire.
-- **Intra-édition/langue** : modèle V2 conservé.
-
-En global ajusté, l'axe de prix affiche le prix normalisé (prix source divisé par
-le facteur édition/langue). Le tableau, le détail de la carte et la référence
-dans la monnaie réelle restent en euros non normalisés. Le facteur peut être
-consulté ; filtrer l'affichage sur une édition ne recalcule pas le modèle.
-
-## Indicateurs
-
-- Classement vert/rouge si les données justifient une relation décroissante ;
-  bleus dans la bande, gris non classés. Calcul robuste log-log. Minimum 10
-  stocks positifs, 5 stocks distincts, amplitude de stock ≥ 2 et corrélation
-  de rang ≤ -0,25 (au sein des groupes pour le modèle ajusté).
-  Dans le modèle ajusté, les groupes contributifs à la pente ont au moins
-  3 stocks distincts et une amplitude ≥ 1,5. La médiane pondérée des pentes
-  des groupes limite l'influence des très grandes éditions.
-- Bande robuste d'au moins ×1,30, ajustée à la dispersion. Au moins trois
-  autres stocks comparables (entre un tiers et trois fois le stock).
-  Les stocks nuls ne sont pas classés. Si la relation ajustée n'est pas
-  défendable, aucun classement sur ce modèle n'est produit.
-- Classement distinct de faible stock à prix comparable : au moins trois autres
-  cartes à prix entre P/1,5 et P×1,5, ratio de stock ≤ 2/3 de la médiane.
-  Le groupe édition/langue est privilégié ; le modèle ajusté peut emprunter
-  des comparables à prix normalisé au reste de l'échantillon si nécessaire.
-- Les détails affichent la source de prix, le score de confiance du prix
-  lorsqu'il existe, l'ancienneté, le facteur ajusté, les effectifs de référence
-  et le signal intra-édition lorsqu'il peut être calculé.
-- Aucun score de demande ni prime de tirage historique inventé. Les statistiques
-  de ventes, decks et tirages fiables ne sont pas présentes dans l'export transmis.
-  Le signal reste une présélection de cartes, pas une recommandation d'achat ni
-  une estimation de juste valeur.
-
-Les seuils sont exploratoires et non calibrés sur les ventes réelles. Une faible
-disponibilité ne prouve pas la demande ni une sous-cotation. Un stock ancien peut
-ne plus refléter le marché. La date d'export de prix ne garantit pas la date de
-sa dernière transaction. Les tendances de stock ne prouvent pas les ventes.
-
-## Vérification effectuée
-
-- 44 tests Node.js sur 44 réussis (21 tests d'origine et 23 tests du module).
-- Tests du modèle, rétrécissement des petites éditions, relation intra-groupes,
-  absence de confusion entre semestres, stocks et prix invalides, faibles
-  estimations, conservation des prix sources et filtrage de l'interface.
-- Requêtes GET uniquement, contrôles d'interface en DOM simulé.
-- ZIP V3 limité aux 7 fichiers du module et de sa documentation. Aucun
-  fichier d'origine de calcul de prix ni donnée modifié.
-- Vérification visuelle en navigateur réel non effectuée : Chromium local absent.
-- Pas de validation avec les stocks Turso en production : ils ne sont pas inclus
-  dans le ZIP initial et l'accès authentifié reste chez toi. Le module utilise les
-  stocks réels à l'ouverture, sans aucun stock de démonstration.
+50 tests Node.js sur 50 réussis, dont 29 du module et de la découverte.
+Tests du modèle, des réimpressions, du franchissement avec sources distinctes,
+de l'interface simulée et des tests existants de prix et de stocks.
+Validation du patch sur les fichiers fournis. Pas d'accès aux stocks Turso
+de production, pas de validation du téléchargement réel du Price Guide/Scryfall
+depuis GitHub Actions ni de test du rendu en navigateur réel. Le catalogue
+quotidien est non bloquant pour cette raison.

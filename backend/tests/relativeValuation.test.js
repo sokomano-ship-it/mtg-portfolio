@@ -25,10 +25,12 @@ test("strictly own printing Trend, no Revised/FWB proxy, no duplicate ID across 
   const p=prepare([stock("Serendib Efreet","FWB"),stock("Serendib Efreet","Revised"),stock("Wrong name"),stock("Shared","The Dark"),stock("Shared","The Dark Italian")],[rev,fwb,bad,reused1,reused2],[],{includeItalian:true});
   assert.deepEqual(p.rows.map(r=>r.edition),["Revised"]);
 });
-test("default excludes Alpha, Beta, Power Nine and Italian editions, not other FBB languages",()=>{
+test("default excludes Alpha, Beta, Power Nine; Italian editions included and optional",()=>{
   const names=[["Sol Ring","Alpha"],["Sol Ring","Beta"],["Black Lotus","Unlimited"],["Timetwister","Unlimited"],["Chain Lightning","Legends Italian"],["Animate Dead","FBB"],["Sol Ring","Unlimited"]];
   const p=prepare(names.map(([n,e])=>stock(n,e)),names.map(([n,e],i)=>direct(n,i+1,10,e)));
-  assert.deepEqual(p.rows.map(r=>r.name),["Animate Dead","Sol Ring"]);assert.equal(p.skipped.excluded,5);
+  assert.deepEqual(p.rows.map(r=>r.name),["Chain Lightning","Animate Dead","Sol Ring"]);assert.equal(p.skipped.excluded,4);
+  const without=prepare(names.map(([n,e])=>stock(n,e)),names.map(([n,e],i)=>direct(n,i+1,10,e)),[],{includeItalian:false});
+  assert.deepEqual(without.rows.map(r=>r.name),["Animate Dead","Sol Ring"]);
 });
 test("exact language and grade, no bare proxy price, published indirect estimate flagged and optionally excluded",()=>{
   const s=stock("Serendib Efreet","FWB",30,"French");
@@ -186,4 +188,56 @@ test("includeWeak filter does not substitute prices, preserves model confidence 
   assert.equal(p.rows[0].price,60);assert.equal(p.rows[0].priceConfidence,30);assert.equal(p.rows[0].weakPrice,true);
   assert.equal(prepare([s],[c],[],{mode:"NMEstimated",includeWeak:false}).rows.length,0);
   assert.equal(prepare([s],[c],[],{mode:"trend",includeWeak:false}).rows[0].price,30);
+});
+
+test("same-card comparison uses leave-one-edition-out residuals, groups artwork, rejects stale pair dates and missing stocks",()=>{
+  const mk=(edition,price,ref,extra={})=>({name:"Meekstone",edition,editionKey:M.editionKey(edition),price,reference:ref,stock:30,stockAge:3,
+    stockDate:date,priceDate:date,editionN:20,cohortN:20,...extra});
+  const rows=[mk("Unlimited",30,60),mk("Revised",20,20),mk("Revised",25,25,{name:"Meekstone (V.2)"}),
+    mk("FBB",100,100),mk("Fourth Edition",2,100,{stockDate:"2026-01-01"}),mk("FWB",3,100,{stock:0}),mk("Legends",300,1,{name:"Other"})];
+  const result=M.withReprints(rows,"adjusted");
+  assert.equal(result[0].reprintPeers,2);
+  assert.equal(result[0].reprintReference,60);
+  assert.equal(result[0].reprintDeviation,-50);
+  assert.equal(result[0].reprintSignal,"under");
+  assert.equal(result[4].reprintDeviation,null);
+  assert.equal(result[5].reprintDeviation,null);
+  assert.equal(M.withReprints(rows,"raw")[0].reprintDeviation,null);
+  assert.equal(M.withReprints([{...rows[0],stockAge:200},...rows.slice(1)],"adjusted")[0].reprintQuality.startsWith("Fragile"),true);
+});
+
+test("discovery includes untracked printings only, includes Italian proxies and preserves tracked below threshold",()=>{
+  const card=(name,id,price)=>({name,key:id,scryfallId:id,indicativePriceEur:price,collectorNumber:"1"});
+  const checklist={generatedAt:date,editions:[
+    {name:"Unlimited",cards:[card("Meekstone","unl",13),card("New","new",5),card("Cheap tracked","cheap",2),card("Black Lotus","power",999)]},
+    {name:"Revised",cards:[card("Meekstone","rev",8)]},
+    {name:"Foreign White Bordered",cards:[card("Meekstone","rev",null)]},
+    {name:"Legends",cards:[card("Jihad","jihad",100)]},
+    {name:"Legends Italian",cards:[card("Jihad","jihad",null)]},
+    {name:"Alpha",cards:[card("Meekstone","alpha",20)]}]};
+  const watchlist=[{...direct("Meekstone",1,12,"Unlimited"),owned:true,scryfallId:"unl"},
+    {...direct("Cheap tracked",2,1,"Unlimited"),scryfallId:"cheap"}];
+  const trackedCards=[watchlist[1]];
+  const data={checklist,watchlist,trackedCards,generatedAt:date,today};
+  const out=M.discoveries(data);
+  assert.ok(out.above.some(r=>r.nomCarte==="New"&&r.price===5));
+  assert.ok(out.above.some(r=>r.edition==="Legends Italian"&&r.priceType==="proxy"));
+  assert.ok(out.above.some(r=>r.edition==="Foreign White Bordered"&&r.priceType==="proxy"));
+  assert.ok(!out.above.some(r=>r.edition==="Unlimited"&&r.nomCarte==="Meekstone"));
+  assert.ok(!out.above.some(r=>r.nomCarte==="Cheap tracked"||r.nomCarte==="Black Lotus"||r.edition==="Alpha"));
+  assert.equal(M.catalogueIndex(data).find(r=>r.nomCarte==="Cheap tracked").status,"followed");
+  const comp=M.comparePrintings(data,"Meekstone","NM",{adjustedPoints:[]});
+  assert.equal(comp.length,3);
+  assert.equal(comp.find(r=>r.edition==="Unlimited").price,42);
+  assert.equal(comp.find(r=>r.edition==="Revised").priceType,"indicative");
+  assert.equal(comp.find(r=>r.edition==="Foreign White Bordered").priceType,"proxy");
+  assert.ok(comp.every(r=>r.stock===null&&r.adjusted===null));
+});
+
+test("ambiguous art variants are not treated as confidently untracked or given guessed version numbers",()=>{
+  const checklist={generatedAt:date,editions:[{name:"Alliances",cards:[
+    {name:"Carrier Pigeons",key:"1",scryfallId:"1",indicativePriceEur:6},
+    {name:"Carrier Pigeons",key:"2",scryfallId:"2",indicativePriceEur:7}]}]};
+  const input={checklist,watchlist:[direct("Carrier Pigeons (V.2)",1,2,"Alliances")],today,generatedAt:date};
+  assert.ok(M.catalogueIndex(input).every(r=>r.status==="ambiguous"&&r.variantCount===2));
 });

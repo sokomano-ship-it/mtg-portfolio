@@ -19,7 +19,7 @@ function setup(authError=false,multi=false){
   const nodes=new Map([...html.matchAll(/id="(rv-[^"]+)"/g)].map(m=>[m[1],new El("element")]));
   const element=id=>{assert.ok(nodes.has(id),"Missing element "+id);return nodes.get(id);};
   const f=id=>element("rv-"+id);
-  Object.assign(f("mode"),{value:"NMEstimated"});f("language").value="auto";f("timing").value="current";f("age").value="365";f("min").value="5";f("max").value="500";f("log").checked=true;f("comparison").value="adjusted";f("filter-edition").value="*";f("weak").checked=true;
+  Object.assign(f("mode"),{value:"NMEstimated"});f("language").value="auto";f("timing").value="current";f("age").value="365";f("min").value="5";f("max").value="500";f("log").checked=true;f("comparison").value="adjusted";f("filter-edition").value="*";f("weak").checked=true;f("italian").checked=true;f("print-grade").value="NM";f("discovery-mode").value="above";
   const examples=Array.from({length:21},(_,i)=>["Sample "+i,20+i*5,12000/(20+i*5)]).concat([["Under",55,65],["Over",80,450],["Zero",0,180]]);
   if(multi){
     for(let i=0;i<15;i++)examples.push(["Visions "+i,30+i*5,4000/(30+i*5)]);
@@ -37,6 +37,8 @@ function setup(authError=false,multi=false){
       requests.push([String(url),opts]);assert.equal(opts.method,"GET");assert.equal(opts.redirect,"error");
       let data;
       if(String(url).endsWith("watchlist.json"))data={generatedAt:date,watchlistCards};
+      else if(String(url).endsWith("edition-checklist.json"))data={generatedAt:date,editions:[{name:"Legends",cards:[{key:"Legends|untracked",name:"New card",scryfallId:"new",indicativePriceEur:6}]},{name:"Revised",cards:[{key:"Revised|under",name:"Under",scryfallId:"under",indicativePriceEur:8}]}]};
+      else if(String(url).endsWith("relative-discovery.json"))return {ok:false,status:404};
       else if(String(url).endsWith("estimated-price-history.json"))data=watchlistCards.map(c=>({cardId:c.id,date,estimatedByCondition:c.estimatedByCondition}));
       else if(String(url).endsWith("tracked-price-history.json"))data=[];
       else if(authError)return {ok:false,status:401};
@@ -50,7 +52,7 @@ function setup(authError=false,multi=false){
 }
 test("page loads only GET, renders actual computed points, filters, rank and card link",async()=>{
   const p=setup();await p.load();const f=p.f;
-  assert.equal(p.requests.length,3);
+  assert.equal(p.requests.length,5);
   assert.equal(p.requests.filter(([u])=>u.includes("stock=1")).length,1);
   assert.equal(p.requests.find(([u])=>u.endsWith("watchlist.json"))[1].headers,undefined);
   assert.equal(f("edition").value,JSON.stringify(["global","adjusted","current"]));
@@ -65,7 +67,7 @@ test("page loads only GET, renders actual computed points, filters, rank and car
   f("language").value="French";await f("language").events.change();assert.equal(f("total").textContent,"0");
   f("mode").value="trend";await f("mode").events.change();f("comparison").value="intra";await f("comparison").events.change();f("edition").value="*";f("edition").events.change();
   assert.equal(f("chart").all("circle").length,0);assert.equal(f("under-list").all("button").length,1);
-  assert.equal(p.requests.length,3);
+  assert.equal(p.requests.length,5);
   f("owned").checked=true;f("owned").events.change();assert.ok(Number(f("total").textContent)<23);
 });
 test("401 fails clearly and does not display fake or stale data",async()=>{
@@ -82,14 +84,14 @@ test("navigation additions and Vercel rewrites present for all module assets",()
 
 test("historical only loads on request, NM/EX snapshots remain separate and no POST",async()=>{
   const p=setup();await p.load();const f=p.f;
-  assert.equal(p.requests.length,3);
-  f("timing").value="atStock";await f("timing").events.change();
   assert.equal(p.requests.length,5);
+  f("timing").value="atStock";await f("timing").events.change();
+  assert.equal(p.requests.length,7);
   assert.match(f("history-status").textContent,/Historique chargé/);
   assert.equal(f("edition").value,JSON.stringify(["global","adjusted",date.substring(0,4)+" S"+(Number(date.substring(5,7))<=6?1:2)]));
   assert.equal(f("under").textContent,"1");
   f("mode").value="EXEstimated";await f("mode").events.change();
-  assert.equal(p.requests.length,5);
+  assert.equal(p.requests.length,7);
   assert.ok(f("chart").all("circle").length>0);
   f("mode").value="trend";await f("mode").events.change();assert.equal(f("timing").value,"current");assert.equal(f("timing").disabled,true);
 });
@@ -114,5 +116,24 @@ test("global adjusted view allows filtering a sparse edition without refitting; 
   assert.equal(f("filter-edition").disabled,true);
   f("edition").value=JSON.stringify(["chronicles","english","current"]);f("edition").events.change();
   assert.match(f("fit-note").textContent,/Au moins 10/);
-  assert.equal(p.requests.length,3);
+  assert.equal(p.requests.length,5);
+});
+
+test("new discovery and printing comparator keep catalogue prices separate from estimates and prefill links only",async()=>{
+  const p=setup();await p.load();const f=p.f;
+  assert.match(f("discovery-note").textContent,/2 au seuil/);
+  assert.match(f("discovery-note").textContent,/pas de franchissement inventé/);
+  assert.ok(f("discovery-table").all("a").every(a=>a.href.includes("admin.html")));
+  const link=f("discovery-table").all("a").find(a=>a.href.includes("rvTrackName=New+card"));
+  assert.ok(link);
+  f("print-name").value="Under";f("print-form").events.submit({preventDefault(){}});
+  assert.match(f("print-note").textContent,/2 impression/);
+  assert.match(f("print-note").textContent,/Aucune meilleure édition/);
+  assert.ok(f("print-table").all("small").some(el=>el.textContent.includes("NM estimé")));
+  assert.ok(f("print-table").all("small").some(el=>el.textContent.includes("sans grade")));
+  f("print-grade").value="EX";f("print-grade").events.change();
+  assert.ok(f("print-table").all("small").some(el=>el.textContent.includes("EX estimé")));
+  f("discovery-mode").value="crossed";f("discovery-mode").events.change();
+  assert.match(f("discovery-table").all("td")[0].textContent,/Aucune carte/);
+  assert.equal(p.requests.length,5);
 });

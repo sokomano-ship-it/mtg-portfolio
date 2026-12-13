@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Valorisation relative - MTG Portfolio</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="relative-valuation.css?v=3">
+<link rel="stylesheet" href="relative-valuation.css?v=4">
 </head>
 <body class="rv-page">
 <header class="mtg-hero-header">
@@ -58,12 +58,32 @@
     <label>Ancienneté max. du stock <select id="rv-age"><option value="90">90 jours</option><option value="180">180 jours</option><option value="270">270 jours</option><option value="365" selected>365 jours</option></select></label>
     <label>Temporalité <select id="rv-timing"><option value="current" selected>Prix actuel / dernier stock</option><option value="atStock">Prix à la date du relevé</option></select></label>
     <div class="rv-options">
-      <label><input id="rv-italian" type="checkbox"> Éditions italiennes</label>
+      <label><input id="rv-italian" type="checkbox" checked> Éditions italiennes</label>
       <label><input id="rv-owned" type="checkbox"> Ma collection uniquement (affichage)</label>
       <label><input id="rv-weak" type="checkbox" checked> Inclure les estimations peu étayées</label>
     </div>
     <p id="rv-scope">Stock total de l'impression, toutes langues et tous états, sans foil. Alpha, Beta et Power 9 exclus.</p>
     <p id="rv-history-status" class="rv-history-status" role="status" hidden></p>
+  </section>
+  <section class="rv-panel">
+    <div class="rv-section-head"><div><h2>Comparer les éditions d'une carte</h2><p>Prix actuels NM/EX, disponibilité et écart relatif entre réimpressions. Toutes les éditions du périmètre, indépendamment des filtres du graphique.</p></div></div>
+    <form id="rv-print-form" class="rv-tools">
+      <label>Carte <input id="rv-print-name" list="rv-print-names" placeholder="Ex. Meekstone" required autocomplete="off"><datalist id="rv-print-names"></datalist></label>
+      <label>État <select id="rv-print-grade"><option value="NM" selected>NM</option><option value="EX">EX</option></select></label>
+      <button type="submit" class="rv-primary">Comparer</button>
+    </form>
+    <p id="rv-print-note" class="rv-result-note" role="status">Charge les données puis choisis une carte.</p>
+    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Édition / carte</th><th>Prix (€)</th><th>Stock total</th><th>Écart global</th><th>Écart même carte</th><th>Qualité / suivi</th></tr></thead><tbody id="rv-print-table"><tr><td colspan="6">Aucune recherche.</td></tr></tbody></table></div>
+  </section>
+  <section class="rv-panel">
+    <div class="rv-section-head"><div><h2>Nouvelles cartes à suivre (5 € et plus)</h2><p id="rv-discovery-note" role="status">Charge les données pour détecter les cartes non suivies.</p></div></div>
+    <div class="rv-tools">
+      <label>Liste <select id="rv-discovery-mode"><option value="above">Toutes au seuil</option><option value="crossed">Franchissements constatés</option><option value="proxy">Références indirectes à vérifier</option><option value="missing">Prix manquants / proxy sous le seuil</option></select></label>
+      <label>Édition <select id="rv-discovery-edition"><option value="*">Toutes éditions</option></select></label>
+      <label>Recherche <input id="rv-discovery-search" type="search" placeholder="Carte"></label>
+    </div>
+    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte / impression</th><th>Prix indicatif</th><th>Source</th><th>État du seuil</th><th>Suivi</th></tr></thead><tbody id="rv-discovery-table"><tr><td colspan="5">Aucune donnée chargée.</td></tr></tbody></table></div>
+    <div class="rv-pager"><button type="button" id="rv-discovery-prev">Précédent</button><span id="rv-discovery-page">—</span><button type="button" id="rv-discovery-next">Suivant</button></div>
   </section>
   <section class="rv-kpis" aria-label="Résultats de la sélection">
     <div class="rv-kpi"><span>Cartes affichées</span><strong id="rv-total">—</strong><small id="rv-sample">Aucun relevé chargé</small></div>
@@ -89,7 +109,7 @@
   </section>
   <section class="rv-panel">
     <div class="rv-section-head"><div><h2>Toutes les cartes de la sélection</h2><p id="rv-coverage"></p></div><label>Rechercher <input id="rv-search" type="search" placeholder="Nom de carte"></label></div>
-    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte</th><th>Prix source (€)</th><th>Stock total</th><th>Relevé stock</th><th>Référence (€ réels)</th><th>Facteur éd./langue</th><th>Écart</th><th>Stock médian comparable</th><th>Signal / qualité</th></tr></thead><tbody id="rv-table"><tr><td colspan="9">Aucune donnée chargée.</td></tr></tbody></table></div>
+    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte</th><th>Prix source (€)</th><th>Stock total</th><th>Relevé stock</th><th>Référence (€ réels)</th><th>Facteur éd./langue</th><th>Écart</th><th>Stock médian comparable</th><th>Signal / qualité</th><th>Écart même carte</th></tr></thead><tbody id="rv-table"><tr><td colspan="10">Aucune donnée chargée.</td></tr></tbody></table></div>
   </section>
   <details class="rv-panel rv-method"><summary>Méthode et limites</summary>
     <ul>
@@ -102,11 +122,13 @@
       <li>Modèle intra et brut : régression robuste Theil–Sen sur log(prix) et log(stock). Tous les points éligibles sont utilisés pour les médianes et rangs, y compris hors de la fourchette de prix d'affichage. Pour limiter les calculs, la pente repose au maximum sur 400 points répartis par stock (200 par groupe en mode ajusté). Minimum 10 points, 5 stocks distincts, amplitude ≥ 2 et corrélation de rang ≤ −0,25 (intra-groupes pour le modèle ajusté). Les groupes contributifs à la pente ajustée doivent avoir au moins 3 stocks distincts, amplitude ≥ 1,5 ; au moins 10 cartes contributives au total.</li>
       <li>Bande robuste (MAD, multiplicateur minimum 1,30), au moins trois autres stocks locaux entre un tiers et trois fois le stock ; zéro stock affiché mais non classé. Les petits groupes sont signalés comme fragiles, pas traités comme une estimation certaine. Si la pente ajustée est insuffisante, aucune sous/sur-cotation globale ajustée n'est déduite. Les points restent au prix source.</li>
       <li>L'écart mesure un positionnement par rapport à une référence descriptive, pas une valeur intrinsèque ni une prévision. Le stock médian est un signal distinct : comparaison intra-édition/langue en priorité, ou globale à prix normalisé lorsque la comparaison locale manque (mode ajusté), ou globale brute (mode brut). Les filtres d’affichage édition, prix, recherche et collection n’altèrent pas la courbe ; le filtre de qualité source, la langue, l’âge maximal et le mode de prix déterminent en revanche l’échantillon.</li>
+      <li>Réimpressions : en mode global ajusté, le rapport prix/référence est comparé à la médiane des rapports des autres éditions de la même carte, une contribution par édition, sans inclure la carte elle-même. Les relevés de stock doivent être séparés de 90 jours maximum et les prix de 30 jours maximum. Un écart négatif indique une version relativement moins chère après ajustement ; ce n'est pas une estimation de demande ou une prévision de prix. Le signal est distinct du signal global.</li>
+      <li>Découverte : prix publics indicatifs non-foil, sans grade : Trend Cardmarket si le produit a une identité propre vérifiée, sinon EUR Scryfall ; les éditions sans prix propre utilisent uniquement une référence marquée « proxy » pour proposer une vérification. Elles ne sont pas déclarées avoir franchi le seuil. Un franchissement constaté nécessite un relevé antérieur inférieur à 5 € et un nouveau relevé à 5 € ou plus de même source et impression. Une carte déjà suivie ou possédée reste dans le suivi, même sous 5 €. Aucun ajout ou retrait automatique.</li>
       <li>Échantillon limité aux relevés saisis, généralement pour des cartes de plus de 5 €. Les volumes vendus, la demande et les tirages fiables ne sont pas disponibles dans les données du projet ; aucun score de demande ni prime de rareté arbitraire n'est appliqué. Une faible disponibilité n'est pas une preuve de sous-cotation.</li>
     </ul>
   </details>
 </main>
-<script src="relative-valuation-model.js?v=3"></script>
-<script src="relative-valuation.js?v=3"></script>
+<script src="relative-valuation-model.js?v=4"></script>
+<script src="relative-valuation.js?v=4"></script>
 </body>
 </html>
