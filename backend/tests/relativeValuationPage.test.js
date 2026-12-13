@@ -1,0 +1,90 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const M=require("../../frontend/relative-valuation-model");
+const frontend=path.resolve(__dirname,"../../frontend");
+const date=M.parisToday();
+function setup(authError=false){
+  const html=fs.readFileSync(path.join(frontend,"relative-valuation.html"),"utf8");
+  const script=fs.readFileSync(path.join(frontend,"relative-valuation.js"),"utf8");
+  class El {
+    constructor(tag){this.tagName=tag;this.children=[];this.textContent="";this.value="";this.checked=false;this.disabled=false;this.hidden=false;this.dataset={};this.attrs={};this.events={};this.className="";this.classList={toggle(){}};}
+    append(...nodes){this.children.push(...nodes);}
+    replaceChildren(...nodes){this.children=[...nodes];}
+    addEventListener(name,cb){this.events[name]=cb;}
+    setAttribute(k,v){this.attrs[k]=v;}
+    querySelectorAll(selector){return this.children.flatMap(c=>[...(selector===".rv-point"&&String(c.attrs.class||"").includes("rv-point")?[c]:[]),...c.querySelectorAll(selector)]);}
+    scrollIntoView(){}
+    all(tag){return this.children.flatMap(c=>[...(c.tagName===tag?[c]:[]),...c.all(tag)]);}
+  }
+  const nodes=new Map([...html.matchAll(/id="(rv-[^"]+)"/g)].map(m=>[m[1],new El("element")]));
+  const element=id=>{assert.ok(nodes.has(id),"Missing element "+id);return nodes.get(id);};
+  const f=id=>element("rv-"+id);
+  Object.assign(f("mode"),{value:"NMEstimated"});f("language").value="auto";f("timing").value="current";f("age").value="365";f("min").value="5";f("max").value="500";f("log").checked=true;
+  const examples=Array.from({length:21},(_,i)=>["Sample "+i,20+i*5,12000/(20+i*5)]).concat([["Under",55,65],["Over",80,450],["Zero",0,180]]);
+  const stocks=examples.map(([nomCarte,availableCount])=>({nomCarte,edition:"Legends",langue:"English",availableCount,observationDate:date}));
+  const watchlistCards=examples.map(([nomCarte,s,price],i)=>({nomCarte,edition:"Legends",langue:"English",id:i+1,cardmarketId:i+1,trendPrice:price,marketReferenceType:"same_printing_market",referenceName:nomCarte,referenceEdition:"Legends",estimatedByCondition:{NM:price,EX:price*.8},observationDaysCount:1,owned:i%2===0}));
+  const observations=examples.map(([nomCarte,s,observedMinPrice])=>({nomCarte,edition:"Legends",langue:"English",condition:"NM",observationDate:date,observedMinPrice}));
+  const requests=[];
+  const ctx=vm.createContext({window:{RelativeValuation:M},document:{getElementById:element,createElement:tag=>new El(tag),createElementNS:(ns,tag)=>new El(tag)},
+    location:{href:"https://sokomano-ship-it.github.io/mtg-portfolio2/relative-valuation.html"},
+    localStorage:{getItem:()=>null},URL,console,
+    fetch:async(url,opts)=>{
+      requests.push([String(url),opts]);assert.equal(opts.method,"GET");assert.equal(opts.redirect,"error");
+      let data;
+      if(String(url).endsWith("watchlist.json"))data={generatedAt:date,watchlistCards};
+      else if(String(url).endsWith("estimated-price-history.json"))data=watchlistCards.map(c=>({cardId:c.id,date,estimatedByCondition:c.estimatedByCondition}));
+      else if(String(url).endsWith("tracked-price-history.json"))data=[];
+      else if(authError)return {ok:false,status:401};
+      else if(String(url).includes("stock=1"))data={ok:true,stocks};
+      else data={ok:true,observations,trackedCards:watchlistCards.filter(c=>!c.owned)};
+      return {ok:true,status:200,json:async()=>data};
+    }});
+  vm.runInContext(script,ctx);
+  f("password").value="test";
+  return {f,requests,load:()=>f("connect").events.submit({preventDefault(){}})};
+}
+test("page loads only GET, renders actual computed points, filters, rank and card link",async()=>{
+  const p=setup();await p.load();const f=p.f;
+  assert.equal(p.requests.length,3);
+  assert.equal(p.requests.filter(([u])=>u.includes("stock=1")).length,1);
+  assert.equal(p.requests.find(([u])=>u.endsWith("watchlist.json"))[1].headers,undefined);
+  assert.equal(f("edition").value,JSON.stringify(["legends","english","current"]));
+  assert.equal(f("under").textContent,"1");assert.equal(f("over").textContent,"1");
+  const circles=f("chart").all("circle");assert.equal(circles.length,23);
+  assert.ok(f("chart").all("path").length>4);
+  circles.find(c=>c.attrs["aria-label"].startsWith("Under,")).events.click();
+  assert.equal(f("detail").hidden,false);
+  assert.match(f("detail").all("a")[0].href,/rvCard=Under/);
+  f("mode").value="NMObserved";await f("mode").events.change();assert.equal(f("language").disabled,false);
+  assert.equal(f("chart").all("circle").length,23);
+  f("language").value="French";await f("language").events.change();assert.equal(f("total").textContent,"0");
+  f("mode").value="trend";await f("mode").events.change();f("edition").value="*";f("edition").events.change();
+  assert.equal(f("chart").all("circle").length,0);assert.equal(f("under-list").all("button").length,1);
+  assert.equal(p.requests.length,3);
+  f("owned").checked=true;f("owned").events.change();assert.ok(Number(f("total").textContent)<23);
+});
+test("401 fails clearly and does not display fake or stale data",async()=>{
+  const p=setup(true);await p.load();assert.match(p.f("status").textContent,/401/);assert.equal(p.f("chart").all("circle").length,0);
+});
+test("navigation additions and Vercel rewrites present for all module assets",()=>{
+  for(const file of ["index.html","admin.html","edition-checklist.html","market-observations.html"])assert.match(fs.readFileSync(path.join(frontend,file),"utf8"),/relative-valuation\.html/);
+  const config=JSON.parse(fs.readFileSync(path.resolve(frontend,"../vercel.json"),"utf8"));
+  for(const asset of ["relative-valuation.html","relative-valuation.css","relative-valuation-model.js","relative-valuation.js"]){
+    assert.ok(config.rewrites.some(r=>r.source==="/"+asset&&r.destination==="/frontend/"+asset));
+    assert.ok(fs.existsSync(path.join(frontend,asset)));
+  }
+});
+
+test("historical only loads on request, NM/EX snapshots remain separate and no POST",async()=>{
+  const p=setup();await p.load();const f=p.f;
+  assert.equal(p.requests.length,3);
+  f("timing").value="atStock";await f("timing").events.change();
+  assert.equal(p.requests.length,5);
+  assert.match(f("history-status").textContent,/Historique chargé/);
+  assert.equal(f("edition").value,JSON.stringify(["legends","english",date.substring(0,4)+" S"+(Number(date.substring(5,7))<=6?1:2)]));
+  assert.equal(f("under").textContent,"1");
+  f("mode").value="EXEstimated";await f("mode").events.change();
+  assert.equal(p.requests.length,5);
+  assert.ok(f("chart").all("circle").length>0);
+  f("mode").value="trend";await f("mode").events.change();assert.equal(f("timing").value,"current");assert.equal(f("timing").disabled,true);
+});

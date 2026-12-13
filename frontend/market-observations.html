@@ -24,6 +24,7 @@
 <button class="tab-button" onclick="window.location.href='index.html#tab-collection'">🃏 Ma collection</button>
 <button class="tab-button" onclick="window.location.href='edition-checklist.html'">📚 Collection par édition</button>
 <button class="tab-button active" onclick="window.location.href='market-observations.html'">📊 Observations Marché</button>
+<button class="tab-button" onclick="window.location.href='relative-valuation.html'">⚖ Valorisation relative</button>
 <button class="tab-button" onclick="window.location.href='admin.html'">⚙️ Administration</button>
 </nav>
 <div class="observations-wrap">
@@ -193,7 +194,16 @@ async function loadData() {
       log("Prix chargés ; stocks indisponibles : " + e.message);
     }
     buildCardSelect();
-    const card = [...observations,...trackedCards,...stockObservations].find(c=>cardKey(c)===previous);
+    const candidates = [...observations,...trackedCards,...stockObservations];
+    let card = candidates.find(c=>cardKey(c)===previous);
+    if (!card && typeof location !== "undefined") {
+      const query = new URL(location.href).searchParams;
+      if (query.has("rvCard") && query.has("rvEdition")) {
+        const target = {nomCarte:query.get("rvCard"),edition:query.get("rvEdition"),langue:query.get("rvLanguage")};
+        card = candidates.find(c=>stockKey(c)===stockKey(target) && normalizeText(c.langue)===normalizeText(target.langue))
+          || candidates.find(c=>stockKey(c)===stockKey(target));
+      }
+    }
     if (card) await selectObservationCard(card);
     else clearSelectedCardView();
     if(stockLoaded) log("Observations et stocks chargés. Sélectionne une carte.");

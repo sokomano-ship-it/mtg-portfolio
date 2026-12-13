@@ -27,6 +27,22 @@
       "destination": "/frontend/market-observations.html"
     },
     {
+      "source": "/relative-valuation.html",
+      "destination": "/frontend/relative-valuation.html"
+    },
+    {
+      "source": "/relative-valuation.css",
+      "destination": "/frontend/relative-valuation.css"
+    },
+    {
+      "source": "/relative-valuation-model.js",
+      "destination": "/frontend/relative-valuation-model.js"
+    },
+    {
+      "source": "/relative-valuation.js",
+      "destination": "/frontend/relative-valuation.js"
+    },
+    {
      "source": "/data/:path*",
      "destination": "/frontend/data/:path*"
     }

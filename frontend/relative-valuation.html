@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valorisation relative - MTG Portfolio</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="relative-valuation.css?v=2">
+</head>
+<body class="rv-page">
+<header class="mtg-hero-header">
+  <div class="mtg-hero-inner">
+    <div class="mtg-hero-emblem" aria-hidden="true"><img alt="" decoding="async" src="https://svgs.scryfall.io/card-symbols/PW.svg"></div>
+    <div class="mtg-hero-title"><h1>MTG <span>Portfolio</span></h1><p>Suivi automatique de collection Magic avec prix Cardmarket</p></div>
+  </div>
+</header>
+<nav class="tabs" aria-label="Navigation principale">
+  <button class="tab-button" onclick="location.href='index.html#tab-general'">📊 Général</button>
+  <button class="tab-button" onclick="location.href='index.html#tab-investment-analysis'">📈 Analyse investissements</button>
+  <button class="tab-button" onclick="location.href='index.html#tab-opportunities'">📡 Radar d'achat</button>
+  <button class="tab-button" onclick="location.href='index.html#tab-collection'">🃏 Ma collection</button>
+  <button class="tab-button" onclick="location.href='edition-checklist.html'">📚 Collection par édition</button>
+  <button class="tab-button" onclick="location.href='market-observations.html'">📊 Observations Marché</button>
+  <button class="tab-button active" aria-current="page">⚖ Valorisation relative</button>
+  <button class="tab-button" onclick="location.href='admin.html'">⚙️ Administration</button>
+</nav>
+<main class="rv-wrap">
+  <div class="rv-heading">
+    <div><h1>Valorisation relative</h1><p>Identifier les anomalies entre le prix et le stock d'une même édition.</p></div>
+    <span class="rv-readonly">Lecture seule · indépendant du prix estimé</span>
+  </div>
+  <section class="rv-panel rv-auth" aria-label="Connexion aux données">
+    <form id="rv-connect">
+      <label>API marché <input id="rv-api" type="url" required autocomplete="off"></label>
+      <label>Mot de passe administration <input id="rv-password" type="password" autocomplete="current-password" placeholder="Mot de passe existant" required></label>
+      <button id="rv-load" class="rv-primary" type="submit">Charger / actualiser</button>
+    </form>
+    <p id="rv-status" role="status" aria-live="polite">Charge les stocks saisis dans Turso et les prix publiés du portefeuille.</p>
+  </section>
+  <section class="rv-panel rv-filters" aria-label="Filtres">
+    <label>Édition · langue <select id="rv-edition"><option value="">Chargement des données requis</option></select></label>
+    <label>Prix de comparaison <select id="rv-mode">
+      <option value="NMEstimated" selected>NM · estimation existante</option>
+      <option value="EXEstimated">EX · estimation existante</option>
+      <option value="NMObserved">NM · offre observée</option>
+      <option value="EXObserved">EX · offre observée</option>
+      <option value="trend">Trend Cardmarket</option>
+    </select></label>
+    <label>Langue du prix <select id="rv-language"><option value="auto" selected>Langue du relevé (auto)</option><option value="English">English</option><option value="French">French</option><option value="Italian">Italian</option><option value="German">German</option><option value="Spanish">Spanish</option></select></label>
+    <label>Prix min. (€) <input id="rv-min" type="number" min="0" step="1" value="5"></label>
+    <label>Prix max. (€) <input id="rv-max" type="number" min="0" step="1" value="500"></label>
+    <label>Ancienneté max. du stock <select id="rv-age"><option value="90">90 jours</option><option value="180">180 jours</option><option value="270">270 jours</option><option value="365" selected>365 jours</option></select></label>
+    <label>Temporalité <select id="rv-timing"><option value="current" selected>Prix actuel / dernier stock</option><option value="atStock">Prix à la date du relevé</option></select></label>
+    <div class="rv-options">
+      <label><input id="rv-italian" type="checkbox"> Éditions italiennes</label>
+      <label><input id="rv-owned" type="checkbox"> Ma collection uniquement (affichage)</label>
+    </div>
+    <p id="rv-scope">Stock total de l'impression, toutes langues et tous états, sans foil. Alpha, Beta et Power 9 exclus.</p>
+    <p id="rv-history-status" class="rv-history-status" role="status" hidden></p>
+  </section>
+  <section class="rv-kpis" aria-label="Résultats de la sélection">
+    <div class="rv-kpi"><span>Cartes affichées</span><strong id="rv-total">—</strong><small id="rv-sample">Aucun relevé chargé</small></div>
+    <div class="rv-kpi"><span>Sous-cotations potentielles</span><strong class="rv-under" id="rv-under">—</strong><small>En dessous de la bande de référence</small></div>
+    <div class="rv-kpi"><span>Surcotations potentielles</span><strong class="rv-over" id="rv-over">—</strong><small>Au-dessus de la bande de référence</small></div>
+    <div class="rv-kpi"><span>Non classées</span><strong id="rv-unclassified">—</strong><small>Stock nul ou comparaison insuffisante</small></div>
+  </section>
+  <section class="rv-panel">
+    <div class="rv-section-head"><div><h2>Prix et disponibilité</h2><p id="rv-fit-note">La courbe statistique apparaît lorsque les données comparables sont suffisantes.</p></div><label class="rv-inline"><input id="rv-log" type="checkbox" checked> Échelles logarithmiques</label></div>
+    <div id="rv-chart" class="rv-chart" aria-label="Graphique de valorisation relative"><div class="rv-empty">Charge tes données pour afficher le nuage de points.</div></div>
+    <div class="rv-legend">
+      <span><i class="rv-dot rv-under-bg"></i>Sous-cotation potentielle</span><span><i class="rv-dot rv-over-bg"></i>Surcotation potentielle</span><span><i class="rv-dot rv-normal-bg"></i>Dans la bande</span><span><i class="rv-dot rv-unknown-bg"></i>Non classée</span><span><i class="rv-line"></i>Référence et bande</span>
+    </div>
+    <div id="rv-detail" class="rv-detail" hidden></div>
+  </section>
+  <section class="rv-rankings">
+    <div class="rv-panel"><h2 class="rv-under">Sous-cotations potentielles</h2><div id="rv-under-list" class="rv-list"><p class="rv-muted">Aucune donnée chargée.</p></div></div>
+    <div class="rv-panel"><h2 class="rv-over">Surcotations potentielles</h2><div id="rv-over-list" class="rv-list"><p class="rv-muted">Aucune donnée chargée.</p></div></div>
+  </section>
+  <section class="rv-panel">
+    <div class="rv-section-head"><div><h2>Faible stock à prix comparable</h2><p>Comparaison directe : même édition et prix compris entre ⅔ et 1,5 fois celui de la carte. Au moins trois autres cartes.</p></div></div>
+    <div id="rv-peer-list" class="rv-list"><p class="rv-muted">Aucune donnée chargée.</p></div>
+  </section>
+  <section class="rv-panel">
+    <div class="rv-section-head"><div><h2>Toutes les cartes de la sélection</h2><p id="rv-coverage"></p></div><label>Rechercher <input id="rv-search" type="search" placeholder="Nom de carte"></label></div>
+    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte</th><th>Prix (€)</th><th>Stock total</th><th>Relevé stock</th><th>Référence (€)</th><th>Écart</th><th>Stock médian comparable</th><th>Signal</th></tr></thead><tbody id="rv-table"><tr><td colspan="8">Aucune donnée chargée.</td></tr></tbody></table></div>
+  </section>
+  <details class="rv-panel rv-method"><summary>Méthode et limites</summary>
+    <ul>
+      <li>Un point = une carte possédée ou suivie, dans une édition d’Unlimited au bloc Urza, variante comprise si elle figure dans le nom. L’API des cartes suivies sert à vérifier le périmètre. Le dernier stock valide est utilisé, sans cumul par langue. Aucun stock absent n’est transformé en zéro.</li>
+      <li>Le Trend est pris dans la watchlist publiée uniquement si le produit correspond à sa propre édition, sans référence de substitution (Revised pour FWB, par exemple). Aucun prix de substitution brut n'est utilisé.</li>
+      <li>En NM/EX, les estimations publiées sont lues sans recalcul. La langue automatique est celle du relevé lorsqu'elle est possédée/suivie ; sinon anglais, puis français, puis une autre langue suivie. Les courbes ne mélangent jamais les langues. Les estimations fondées sur une référence indirecte ou manuelle nécessitent une observation propre de même grade/langue dans les 365 jours précédents. Le stock reste global, pas un stock NM/EX.</li>
+      <li>Mode actuel : dernier stock (jusqu'à 365 jours) et export du prix datant de 14 jours maximum. Les offres observées actuelles peuvent dater de 180 jours au maximum. Le décalage prix/stock est affiché ; après 180 jours les signaux sont plus incertains. Mode à la date du relevé : dernier snapshot NM/EX ou offre de même grade/langue à cette date ou dans les 30 jours précédents, jamais après. Les cohortes historiques sont distinctes par semestre. Pas de prix historique inventé en cas d'absence.</li>
+      <li>Régression robuste de Theil–Sen de log(prix) sur log(stock), séparément par édition et langue du prix (et semestre en mode historique), sur l'ensemble des points éligibles de stock positif, y compris hors de la fourchette de prix affichée. Minimum 10 points, 5 stocks distincts, amplitude ≥ 2 et corrélation de rang ≤ −0,25. Les zones utilisent une dispersion robuste (MAD) et un écart multiplicatif minimum de 1,30. Trois autres stocks locaux (entre un tiers et trois fois le stock) sont nécessaires pour classer un point. Les stocks nuls sont montrés mais jamais classés. L'ancienneté du stock module la confiance actuelle, pas son nombre d'exemplaires.</li>
+      <li>L'écart mesure un positionnement par rapport à une référence descriptive, pas une valeur intrinsèque ni une prévision. Le stock médian des cartes de prix comparable est un signal distinct. Les filtres de prix, recherche et collection n'altèrent pas la courbe.</li>
+      <li>Échantillon limité aux relevés saisis, généralement pour des cartes de plus de 5 €. Les volumes vendus, la demande et les tirages fiables ne sont pas disponibles dans les données du projet ; aucun score de demande ni prime de rareté arbitraire n'est appliqué. Une faible disponibilité n'est pas une preuve de sous-cotation.</li>
+    </ul>
+  </details>
+</main>
+<script src="relative-valuation-model.js?v=2"></script>
+<script src="relative-valuation.js?v=2"></script>
+</body>
+</html>
