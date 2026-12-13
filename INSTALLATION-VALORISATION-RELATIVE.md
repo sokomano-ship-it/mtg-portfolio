@@ -1,51 +1,94 @@
-# Valorisation relative V4 — réimpressions et découverte des cartes
+# Valorisation relative V5 — graphique, regroupement des langues, diagnostic
 
-Mise à jour incrémentale par-dessus la V3. Aucun changement aux algorithmes
-existants de prix, au radar, au classeur Excel, aux tables SQLite/Turso ou aux
-saisies. Les trois modes V3 restent disponibles. Les éditions italiennes sont
-activées par défaut ; Alpha, Beta et Power 9 restent exclus.
+Mise à jour incrémentale après installation réussie de la V4. Le ZIP ne contient
+que les quatre fichiers du module, deux tests et ce guide. Aucun changement
+aux algorithmes de prix, aux données, à l’administration, à Turso, à Vercel ni
+aux workflows GitHub Actions.
 
-## Installation Windows (CMD)
+## Installation Windows CMD
 
-Vérifier que les modifications locales sont sauvegardées avant de commencer :
+Placer le ZIP dans Documents. Vérifier d'abord l'état local :
+
 ```cmd
 cd /d C:\Users\sokom\Documents\mtg-portfolio2
 git status --short
-git pull --rebase origin main
 ```
 
-Si Git refuse à cause de modifications locales non commitées, les sauvegarder
-séparément (commit, ou stash sans perte) avant le rebase. Ne jamais forcer le push.
-Placer le fichier ZIP dans Documents. Puis :
+Si le dépôt contient des modifications locales non liées, les sauvegarder
+séparément avant extraction. Un classeur Excel modifié n'a pas besoin d'être
+commité avec la V5. Après extraction :
 
 ```cmd
-tar -xf ..\mtg-portfolio-valorisation-relative-v4.zip
-git apply --check --ignore-whitespace INTEGRATION-VALORISATION-V4.patch
-git apply --ignore-whitespace INTEGRATION-VALORISATION-V4.patch
-node --test backend\tests\relativeValuation.test.js backend\tests\relativeValuationPage.test.js backend\tests\relativeDiscovery.test.js
-git add frontend/relative-valuation* backend/tests/relativeValuation* backend/tests/relativeDiscovery.test.js backend/buildRelativeDiscovery.js frontend/admin.html .github/workflows/daily-pages-update.yml INSTALLATION-VALORISATION-RELATIVE.md
+tar -xf ..\mtg-portfolio-valorisation-relative-v5.zip
+node --test backend\tests\relativeValuation.test.js backend\tests\relativeValuationPage.test.js
+git add frontend/relative-valuation* backend/tests/relativeValuation* INSTALLATION-VALORISATION-RELATIVE.md
 git diff --cached --stat
-git commit -m "Add reprint comparison and daily card discovery V4"
+git commit -m "Improve relative valuation chart and edition grouping V5"
+```
+
+Si `git status --short` montre que `uploads/collection.xlsx` est modifié,
+le sauvegarder temporairement avant le rebase (ne pas stasher si le classeur
+n'est pas modifié) :
+
+```cmd
+git stash push -m "Sauvegarde Excel avant V5" -- uploads/collection.xlsx
+```
+
+Puis :
+
+```cmd
 git pull --rebase origin main
 git push origin main
 ```
 
-Arrêter dès qu'une commande affiche une erreur. Le fichier PATCH ajoute deux
-blocs ciblés dans le workflow quotidien et un préremplissage du formulaire
-d'administration ; il ne remplace pas ces fichiers. Le premier `git apply --check`
-valide sa compatibilité avec les fichiers réellement présents sur la machine.
-Ne pas appliquer deux fois le patch. Le commit ne doit contenir que les
-modifications voulues ; ne pas utiliser `git add .`.
+Uniquement si un stash Excel a été créé et si le pull/push a réussi :
 
-Le push normal publie déjà l'interface avec le catalogue existant. Le premier
-rafraîchissement de découverte intervient au prochain lancement programmé de
-« Daily Portfolio Update and Pages Deploy », ou lors d'un lancement manuel de
-ce workflow. Pas besoin de Sync Excel. Le nouveau script peut aussi être testé
-localement avec `node backend/buildRelativeDiscovery.js` (connexion Internet
-nécessaire). Il ne modifie que `frontend/data/relative-discovery.json`.
-Si le script échoue, la publication normale continue et le fichier précédent
-est conservé. Le nouveau fichier est commité dans le workflow quotidien
-uniquement lorsqu'il existe.
+```cmd
+git stash pop
+```
+
+Arrêter en cas d'erreur ou de conflit. Ne pas utiliser `git add .` ou
+`git push --force`. Pas de nouveau patch à appliquer et pas de Sync Excel.
+
+## Nouveautés V5
+
+- Graphique directement après les filtres et les quatre indicateurs. Les
+  classements et tableaux restent disponibles en dessous. Le comparateur
+  d'impressions et la découverte V4 sont conservés.
+- Le graphique utilise la largeur disponible (sur un grand écran, hauteur
+  de référence 700 px CSS, sans le plafond CSS de 570 px). En mode automatique,
+  l'axe des stocks commence juste avant le plus petit stock affiché si tous
+  sont positifs. Cocher « Axe stock depuis zéro » pour revenir à l'origine.
+  Lorsqu'un stock réel est égal à zéro, l'origine reste toujours zéro.
+- Les deux limites de prix sont vides au chargement : aucune carte n'est
+  masquée simplement parce que son prix dépasse 500 € ou est inférieur à 5 €.
+  Les filtres peuvent toujours être saisis manuellement.
+- Nouvelle vue « Par édition · langues regroupées ». Une impression contribue
+  une seule fois, avec son stock total et un seul prix du grade choisi. Les
+  variantes distinctes restent distinctes. La vue conserve une référence
+  par semestre en mode historique. Prix bruts de la langue choisie : l'effet
+  langue n'est pas neutralisé dans cette vue, contrairement au mode global
+  ajusté. Le mode séparé par édition/langue d'origine reste disponible.
+- Langue automatique : utilise en premier la langue préférée (relevé, anglais,
+  français, autre langue suivie) si un prix compatible existe. Dans le cas
+  contraire, utilise une autre langue possédée/suivie du même grade, de la
+  même impression, avec les mêmes règles de date. Le prix et la langue réels
+  restent affichés. Aucun mélange de prix, aucun nouveau calcul de prix ;
+  un filtre de langue explicite n'utilise jamais de langue alternative.
+- Recherche dans le graphique : les points correspondants restent visibles en
+  surbrillance, les autres sont atténués. Le résultat indique le prix, le stock,
+  la langue et l'édition. Une impression écartée par un filtre de prix ou de
+  courbe peut être réaffichée via « Afficher » ; la recherche explique les
+  exclusions pour stock absent, invalide, ancien, contradictoire, prix
+  incompatible, périmètre ou qualité. Aucune donnée de stock n'est inventée.
+
+Exemple vérifié sur la watchlist fournie du 12 décembre : Volcanic Island FBB
+en français a un NM estimé de 1854,61 €. V4 l'écartait dès lors que la limite
+par défaut était 500 €. V5 permet de l'afficher si un stock valide est
+disponible, sans changer son prix. Ce constat ne confirme pas le stock
+effectivement présent dans Turso.
+
+## Fonctions V4 conservées
 
 ## Comparateur de la même carte
 
@@ -101,12 +144,11 @@ Le comparateur affiche le prix estimé le plus bas parmi ceux suffisamment
   En cas de variante, le numéro du catalogue reste affiché pour vérifier la
   version Cardmarket avant de l'ajouter. Aucun prix ni stock n'est écrit.
 
-## Vérifications
+## Vérifications V5
 
-50 tests Node.js sur 50 réussis, dont 29 du module et de la découverte.
-Tests du modèle, des réimpressions, du franchissement avec sources distinctes,
-de l'interface simulée et des tests existants de prix et de stocks.
-Validation du patch sur les fichiers fournis. Pas d'accès aux stocks Turso
-de production, pas de validation du téléchargement réel du Price Guide/Scryfall
-depuis GitHub Actions ni de test du rendu en navigateur réel. Le catalogue
-quotidien est non bloquant pour cette raison.
+54 tests Node.js sur 54 réussis : 33 tests des modules de valorisation et de
+découverte, 21 tests d'origine. Tests des limites de prix, de la recherche,
+du regroupement des langues, du remplacement automatique par une autre
+langue suivie du même grade et des diagnostics d'exclusion. Vérification du
+rendu par DOM simulé ; pas de navigateur réel local (binaire Chromium absent).
+Validation finale sur les stocks Turso réels à effectuer par l'utilisateur.

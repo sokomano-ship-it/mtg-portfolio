@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Valorisation relative - MTG Portfolio</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="relative-valuation.css?v=4">
+<link rel="stylesheet" href="relative-valuation.css?v=5">
 </head>
 <body class="rv-page">
 <header class="mtg-hero-header">
@@ -41,7 +41,8 @@
     <label class="rv-wide">Modèle statistique <select id="rv-comparison">
       <option value="adjusted" selected>Global ajusté par édition et langue</option>
       <option value="raw">Global brut (non ajusté)</option>
-      <option value="intra">Par édition et langue</option>
+      <option value="intraEdition">Par édition · langues regroupées</option>
+      <option value="intra">Par édition et langue · séparées</option>
     </select></label>
     <label class="rv-wide">Courbe de référence <select id="rv-edition"><option value="">Chargement des données requis</option></select></label>
     <label class="rv-wide">Édition affichée <select id="rv-filter-edition"><option value="*">Toutes éditions</option></select></label>
@@ -53,8 +54,8 @@
       <option value="trend">Trend Cardmarket</option>
     </select></label>
     <label>Langue du prix <select id="rv-language"><option value="auto" selected>Langue du relevé (auto)</option><option value="English">English</option><option value="French">French</option><option value="Italian">Italian</option><option value="German">German</option><option value="Spanish">Spanish</option></select></label>
-    <label>Prix min. (€) <input id="rv-min" type="number" min="0" step="1" value="5"></label>
-    <label>Prix max. (€) <input id="rv-max" type="number" min="0" step="1" value="500"></label>
+    <label>Prix min. (€) <input id="rv-min" type="number" min="0" step="any" placeholder="Sans minimum"></label>
+    <label>Prix max. (€) <input id="rv-max" type="number" min="0" step="any" placeholder="Sans maximum"></label>
     <label>Ancienneté max. du stock <select id="rv-age"><option value="90">90 jours</option><option value="180">180 jours</option><option value="270">270 jours</option><option value="365" selected>365 jours</option></select></label>
     <label>Temporalité <select id="rv-timing"><option value="current" selected>Prix actuel / dernier stock</option><option value="atStock">Prix à la date du relevé</option></select></label>
     <div class="rv-options">
@@ -64,6 +65,37 @@
     </div>
     <p id="rv-scope">Stock total de l'impression, toutes langues et tous états, sans foil. Alpha, Beta et Power 9 exclus.</p>
     <p id="rv-history-status" class="rv-history-status" role="status" hidden></p>
+  </section>
+  <section class="rv-kpis" aria-label="Résultats de la sélection">
+    <div class="rv-kpi"><span>Cartes affichées</span><strong id="rv-total">—</strong><small id="rv-sample">Aucun relevé chargé</small></div>
+    <div class="rv-kpi"><span>Sous-cotations potentielles</span><strong class="rv-under" id="rv-under">—</strong><small>En dessous de la bande de référence</small></div>
+    <div class="rv-kpi"><span>Surcotations potentielles</span><strong class="rv-over" id="rv-over">—</strong><small>Au-dessus de la bande de référence</small></div>
+    <div class="rv-kpi"><span>Non classées</span><strong id="rv-unclassified">—</strong><small>Stock nul ou comparaison insuffisante</small></div>
+  </section>
+  <section class="rv-panel">
+    <div class="rv-section-head"><div><h2>Prix et disponibilité</h2><p id="rv-fit-note">La courbe statistique apparaît lorsque les données comparables sont suffisantes.</p></div><label class="rv-inline"><input id="rv-log" type="checkbox" checked> Échelles logarithmiques</label></div>
+    <div class="rv-plot-tools">
+      <label>Rechercher dans le graphique <input id="rv-chart-search" type="search" placeholder="Ex. Volcanic Island" autocomplete="off"></label>
+      <label class="rv-inline"><input id="rv-zero-origin" type="checkbox"> Axe stock depuis zéro</label>
+    </div>
+    <div id="rv-chart-matches" class="rv-chart-matches" role="status" aria-live="polite" hidden></div>
+    <div id="rv-chart" class="rv-chart" aria-label="Graphique de valorisation relative"><div class="rv-empty">Charge tes données pour afficher le nuage de points.</div></div>
+    <div class="rv-legend">
+      <span><i class="rv-dot rv-under-bg"></i>Sous-cotation potentielle</span><span><i class="rv-dot rv-over-bg"></i>Surcotation potentielle</span><span><i class="rv-dot rv-normal-bg"></i>Dans la bande</span><span><i class="rv-dot rv-unknown-bg"></i>Non classée</span><span><i class="rv-line"></i>Référence et bande</span><span><i class="rv-dot rv-stale-key"></i>Stock ancien ou prix peu étayé</span>
+    </div>
+    <div id="rv-detail" class="rv-detail" hidden></div>
+  </section>
+  <section class="rv-rankings">
+    <div class="rv-panel"><h2 class="rv-under">Sous-cotations potentielles</h2><div id="rv-under-list" class="rv-list"><p class="rv-muted">Aucune donnée chargée.</p></div></div>
+    <div class="rv-panel"><h2 class="rv-over">Surcotations potentielles</h2><div id="rv-over-list" class="rv-list"><p class="rv-muted">Aucune donnée chargée.</p></div></div>
+  </section>
+  <section class="rv-panel">
+    <div class="rv-section-head"><div><h2>Faible stock à prix comparable</h2><p><span id="rv-peer-note">Au moins trois autres cartes, de prix compris entre ⅔ et 1,5 fois celui de la carte.</span></p></div></div>
+    <div id="rv-peer-list" class="rv-list"><p class="rv-muted">Aucune donnée chargée.</p></div>
+  </section>
+  <section class="rv-panel">
+    <div class="rv-section-head"><div><h2>Toutes les cartes de la sélection</h2><p id="rv-coverage"></p></div><label>Rechercher <input id="rv-search" type="search" placeholder="Nom de carte"></label></div>
+    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte</th><th>Prix source (€)</th><th>Stock total</th><th>Relevé stock</th><th>Référence (€ réels)</th><th>Facteur éd./langue</th><th>Écart</th><th>Stock médian comparable</th><th>Signal / qualité</th><th>Écart même carte</th></tr></thead><tbody id="rv-table"><tr><td colspan="10">Aucune donnée chargée.</td></tr></tbody></table></div>
   </section>
   <section class="rv-panel">
     <div class="rv-section-head"><div><h2>Comparer les éditions d'une carte</h2><p>Prix actuels NM/EX, disponibilité et écart relatif entre réimpressions. Toutes les éditions du périmètre, indépendamment des filtres du graphique.</p></div></div>
@@ -85,50 +117,24 @@
     <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte / impression</th><th>Prix indicatif</th><th>Source</th><th>État du seuil</th><th>Suivi</th></tr></thead><tbody id="rv-discovery-table"><tr><td colspan="5">Aucune donnée chargée.</td></tr></tbody></table></div>
     <div class="rv-pager"><button type="button" id="rv-discovery-prev">Précédent</button><span id="rv-discovery-page">—</span><button type="button" id="rv-discovery-next">Suivant</button></div>
   </section>
-  <section class="rv-kpis" aria-label="Résultats de la sélection">
-    <div class="rv-kpi"><span>Cartes affichées</span><strong id="rv-total">—</strong><small id="rv-sample">Aucun relevé chargé</small></div>
-    <div class="rv-kpi"><span>Sous-cotations potentielles</span><strong class="rv-under" id="rv-under">—</strong><small>En dessous de la bande de référence</small></div>
-    <div class="rv-kpi"><span>Surcotations potentielles</span><strong class="rv-over" id="rv-over">—</strong><small>Au-dessus de la bande de référence</small></div>
-    <div class="rv-kpi"><span>Non classées</span><strong id="rv-unclassified">—</strong><small>Stock nul ou comparaison insuffisante</small></div>
-  </section>
-  <section class="rv-panel">
-    <div class="rv-section-head"><div><h2>Prix et disponibilité</h2><p id="rv-fit-note">La courbe statistique apparaît lorsque les données comparables sont suffisantes.</p></div><label class="rv-inline"><input id="rv-log" type="checkbox" checked> Échelles logarithmiques</label></div>
-    <div id="rv-chart" class="rv-chart" aria-label="Graphique de valorisation relative"><div class="rv-empty">Charge tes données pour afficher le nuage de points.</div></div>
-    <div class="rv-legend">
-      <span><i class="rv-dot rv-under-bg"></i>Sous-cotation potentielle</span><span><i class="rv-dot rv-over-bg"></i>Surcotation potentielle</span><span><i class="rv-dot rv-normal-bg"></i>Dans la bande</span><span><i class="rv-dot rv-unknown-bg"></i>Non classée</span><span><i class="rv-line"></i>Référence et bande</span><span><i class="rv-dot rv-stale-key"></i>Stock ancien ou prix peu étayé</span>
-    </div>
-    <div id="rv-detail" class="rv-detail" hidden></div>
-  </section>
-  <section class="rv-rankings">
-    <div class="rv-panel"><h2 class="rv-under">Sous-cotations potentielles</h2><div id="rv-under-list" class="rv-list"><p class="rv-muted">Aucune donnée chargée.</p></div></div>
-    <div class="rv-panel"><h2 class="rv-over">Surcotations potentielles</h2><div id="rv-over-list" class="rv-list"><p class="rv-muted">Aucune donnée chargée.</p></div></div>
-  </section>
-  <section class="rv-panel">
-    <div class="rv-section-head"><div><h2>Faible stock à prix comparable</h2><p><span id="rv-peer-note">Au moins trois autres cartes, de prix compris entre ⅔ et 1,5 fois celui de la carte.</span></p></div></div>
-    <div id="rv-peer-list" class="rv-list"><p class="rv-muted">Aucune donnée chargée.</p></div>
-  </section>
-  <section class="rv-panel">
-    <div class="rv-section-head"><div><h2>Toutes les cartes de la sélection</h2><p id="rv-coverage"></p></div><label>Rechercher <input id="rv-search" type="search" placeholder="Nom de carte"></label></div>
-    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte</th><th>Prix source (€)</th><th>Stock total</th><th>Relevé stock</th><th>Référence (€ réels)</th><th>Facteur éd./langue</th><th>Écart</th><th>Stock médian comparable</th><th>Signal / qualité</th><th>Écart même carte</th></tr></thead><tbody id="rv-table"><tr><td colspan="10">Aucune donnée chargée.</td></tr></tbody></table></div>
-  </section>
   <details class="rv-panel rv-method"><summary>Méthode et limites</summary>
     <ul>
       <li>Un point = une carte possédée ou suivie, dans une édition d’Unlimited au bloc Urza, variante comprise si elle figure dans le nom. L’API des cartes suivies sert à vérifier le périmètre. Le dernier stock valide est utilisé, sans cumul par langue. Aucun stock absent n’est transformé en zéro.</li>
       <li>Le Trend est pris dans la watchlist publiée uniquement si le produit correspond à sa propre édition, sans référence de substitution (Revised pour FWB, par exemple). Aucun prix de substitution brut n'est utilisé.</li>
-      <li>En NM/EX, les estimations publiées sont lues sans recalcul. La langue automatique est celle du relevé lorsqu'elle est possédée/suivie ; sinon anglais, puis français, puis une autre langue suivie. Le mode intra-édition sépare les langues, et le mode global ajusté tient compte de leur effet. Les estimations publiées indirectes/manuelles sont utilisables sans observation récente, mais identifiées comme peu étayées si aucune preuve propre au grade/langue n’existe dans les 365 jours précédents. Le filtre permet de les exclure du modèle (également les scores prix inférieurs à 50 lorsqu’ils sont disponibles). Trend indirect brut jamais utilisé. Le stock reste global.</li>
+      <li>En NM/EX, les estimations publiées sont lues sans recalcul. La langue automatique est celle du relevé lorsqu'elle est possédée/suivie ; sinon anglais, puis français, puis une autre langue suivie. La langue automatique essaie la langue du relevé, puis les autres langues suivies uniquement si aucun prix compatible n’existe. Les prix ne sont ni moyennés ni dupliqués. Deux vues intra-édition sont disponibles : langues regroupées (prix sources bruts, effet langue non corrigé dans cette vue), ou langues séparées. Le modèle global ajusté tient toujours compte de leur effet. Les estimations publiées indirectes/manuelles sont utilisables sans observation récente, mais identifiées comme peu étayées si aucune preuve propre au grade/langue n’existe dans les 365 jours précédents. Le filtre permet de les exclure du modèle (également les scores prix inférieurs à 50 lorsqu’ils sont disponibles). Trend indirect brut jamais utilisé. Le stock reste global.</li>
       <li>Mode actuel : dernier stock (jusqu'à 365 jours) et export du prix datant de 14 jours maximum. Les offres observées actuelles peuvent dater de 180 jours au maximum. Le décalage prix/stock est affiché ; après 180 jours les signaux sont plus incertains. Mode à la date du relevé : dernier snapshot NM/EX ou offre de même grade/langue à cette date ou dans les 30 jours précédents, jamais après. Les cohortes historiques sont distinctes par semestre. Pas de prix historique inventé en cas d'absence.</li>
-      <li>Trois modèles : intra-édition/langue (V2), global brut (toutes éditions/langues, diagnostic), global ajusté (par défaut). Les analyses historiques ne mélangent jamais les semestres.</li>
+      <li>Quatre vues : intra-édition regroupée, intra-édition/langue séparée (V2), global brut (diagnostic), global ajusté (par défaut). Les analyses historiques ne mélangent jamais les semestres.</li>
       <li>Modèle global ajusté : pente log(prix)/log(stock) robuste estimée au sein des groupes édition/langue, puis médiane pondérée (poids plafonné à 40) des pentes. Les écarts de niveau (langue, édition, interaction) sont estimés par médianes de résidus et rapprochés de zéro pour les groupes peu documentés, avec poids n/(n+12), n/(n+8), n/(n+12). Les effets sont descriptifs, non causaux ; ils peuvent être confondus si une édition n'existe que dans une langue. Les points sont affichés sur une échelle de prix normalisés : prix source divisé par le facteur combiné. La référence en euros réels est la référence globale multipliée par ce facteur. Aucun prix du portefeuille n'est recalculé.</li>
       <li>Modèle intra et brut : régression robuste Theil–Sen sur log(prix) et log(stock). Tous les points éligibles sont utilisés pour les médianes et rangs, y compris hors de la fourchette de prix d'affichage. Pour limiter les calculs, la pente repose au maximum sur 400 points répartis par stock (200 par groupe en mode ajusté). Minimum 10 points, 5 stocks distincts, amplitude ≥ 2 et corrélation de rang ≤ −0,25 (intra-groupes pour le modèle ajusté). Les groupes contributifs à la pente ajustée doivent avoir au moins 3 stocks distincts, amplitude ≥ 1,5 ; au moins 10 cartes contributives au total.</li>
       <li>Bande robuste (MAD, multiplicateur minimum 1,30), au moins trois autres stocks locaux entre un tiers et trois fois le stock ; zéro stock affiché mais non classé. Les petits groupes sont signalés comme fragiles, pas traités comme une estimation certaine. Si la pente ajustée est insuffisante, aucune sous/sur-cotation globale ajustée n'est déduite. Les points restent au prix source.</li>
       <li>L'écart mesure un positionnement par rapport à une référence descriptive, pas une valeur intrinsèque ni une prévision. Le stock médian est un signal distinct : comparaison intra-édition/langue en priorité, ou globale à prix normalisé lorsque la comparaison locale manque (mode ajusté), ou globale brute (mode brut). Les filtres d’affichage édition, prix, recherche et collection n’altèrent pas la courbe ; le filtre de qualité source, la langue, l’âge maximal et le mode de prix déterminent en revanche l’échantillon.</li>
       <li>Réimpressions : en mode global ajusté, le rapport prix/référence est comparé à la médiane des rapports des autres éditions de la même carte, une contribution par édition, sans inclure la carte elle-même. Les relevés de stock doivent être séparés de 90 jours maximum et les prix de 30 jours maximum. Un écart négatif indique une version relativement moins chère après ajustement ; ce n'est pas une estimation de demande ou une prévision de prix. Le signal est distinct du signal global.</li>
       <li>Découverte : prix publics indicatifs non-foil, sans grade : Trend Cardmarket si le produit a une identité propre vérifiée, sinon EUR Scryfall ; les éditions sans prix propre utilisent uniquement une référence marquée « proxy » pour proposer une vérification. Elles ne sont pas déclarées avoir franchi le seuil. Un franchissement constaté nécessite un relevé antérieur inférieur à 5 € et un nouveau relevé à 5 € ou plus de même source et impression. Une carte déjà suivie ou possédée reste dans le suivi, même sous 5 €. Aucun ajout ou retrait automatique.</li>
-      <li>Échantillon limité aux relevés saisis, généralement pour des cartes de plus de 5 €. Les volumes vendus, la demande et les tirages fiables ne sont pas disponibles dans les données du projet ; aucun score de demande ni prime de rareté arbitraire n'est appliqué. Une faible disponibilité n'est pas une preuve de sous-cotation.</li>
+      <li>Les bornes de prix d’affichage sont vides par défaut : les prix supérieurs à 500 € et inférieurs à 5 € ne sont plus masqués. Échantillon limité aux relevés saisis, généralement pour des cartes de plus de 5 €. Les volumes vendus, la demande et les tirages fiables ne sont pas disponibles dans les données du projet ; aucun score de demande ni prime de rareté arbitraire n'est appliqué. Une faible disponibilité n'est pas une preuve de sous-cotation.</li>
     </ul>
   </details>
 </main>
-<script src="relative-valuation-model.js?v=4"></script>
-<script src="relative-valuation.js?v=4"></script>
+<script src="relative-valuation-model.js?v=5"></script>
+<script src="relative-valuation.js?v=5"></script>
 </body>
 </html>

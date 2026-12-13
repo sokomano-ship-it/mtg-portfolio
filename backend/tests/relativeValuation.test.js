@@ -241,3 +241,34 @@ test("ambiguous art variants are not treated as confidently untracked or given g
   const input={checklist,watchlist:[direct("Carrier Pigeons (V.2)",1,2,"Alliances")],today,generatedAt:date};
   assert.ok(M.catalogueIndex(input).every(r=>r.status==="ambiguous"&&r.variantCount===2));
 });
+
+test("edition-only view groups languages but never repeats an impression or mixes historical periods",()=>{
+  const cards=[{...direct("Volcanic Island",15483,1800,"FBB","French"),estimatedByCondition:{NM:1854.61}},
+    {...direct("Volcanic Island",15483,1600,"FBB","Italian"),estimatedByCondition:{NM:1617.43}},
+    direct("Other card",8,60,"FBB","Italian")];
+  const data={stocks:[stock("Volcanic Island","FBB",30,"French"),stock("Volcanic Island","FBB",30,"Italian"),
+    stock("Other card","FBB",90,"Italian")],watchlist:cards,generatedAt:date};
+  const p=M.prepare(data,{today});
+  assert.equal(p.rows.length,2);
+  assert.equal(p.rows.find(r=>r.name==="Volcanic Island").price,1854.61);
+  const merged=M.analyze(p.rows,"intraEdition");
+  assert.equal(merged.length,1);assert.equal(merged[0].points.length,2);assert.equal(merged[0].languageCount,2);
+  assert.equal(M.analyze(p.rows,"intra").length,2);
+  const historical=p.rows.map((r,i)=>({...r,timing:"atStock",semester:"2026 S"+(i+1)}));
+  assert.equal(M.analyze(historical,"intraEdition").length,2);
+});
+test("auto price falls back only to another followed language of same edition/grade; diagnostics explain missing stock and price",()=>{
+  const bare={...direct("Volcanic Island",15483,1000,"FBB","French"),estimatedByCondition:{EX:1000}};
+  const it={...direct("Volcanic Island",15483,1500,"FBB","Italian"),estimatedByCondition:{NM:1617.43}};
+  const noStock={...direct("No stock",83,20,"FBB"),owned:true};
+  const ambiguous={...direct("Ambiguous",84,20,"FBB"),estimatedByCondition:{EX:10}};
+  const raw={watchlist:[bare,it,noStock,ambiguous],stocks:[stock("Volcanic Island","FBB",25,"French"),stock("Ambiguous","FBB",10)],generatedAt:date};
+  const auto=M.prepare(raw,{today});
+  assert.equal(auto.rows.length,1);assert.equal(auto.rows[0].price,1617.43);
+  assert.equal(auto.rows[0].langue,"Italian");assert.equal(auto.rows[0].languageFallback,true);
+  assert.equal(auto.diagnostics.find(r=>r.name==="No stock").reason,"noStock");
+  assert.equal(auto.diagnostics.find(r=>r.name==="Ambiguous").reason,"missingPrice");
+  const explicit=M.prepare(raw,{today,language:"French"});
+  assert.equal(explicit.rows.length,0);
+  assert.equal(explicit.diagnostics.find(r=>r.name==="Volcanic Island").reason,"missingPrice");
+});

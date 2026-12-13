@@ -89,43 +89,48 @@
     for(const p of prepared.rows)if(!filterNames.has(p.editionKey))filterNames.set(p.editionKey,p.edition);
     $("filter-edition").replaceChildren(option("*","Toutes éditions"));
     for(const [key,name] of [...filterNames].sort((a,b)=>a[1].localeCompare(b[1],"fr")))$("filter-edition").append(option(key,name));
-    $("filter-edition").disabled=comparison==="intra";
-    $("filter-edition").value=comparison!=="intra"&&filterNames.has(prevFilter)?prevFilter:"*";
+    $("filter-edition").disabled=intraMode(comparison);
+    $("filter-edition").value=!intraMode(comparison)&&filterNames.has(prevFilter)?prevFilter:"*";
     $("edition").replaceChildren();
-    if(comparison==="intra"||editions.length!==1)$("edition").append(option("*","Toutes références · classements"));
+    if(intraMode(comparison)||editions.length!==1)$("edition").append(option("*","Toutes références · classements"));
     for(const e of [...editions].sort((a,b)=>a.name.localeCompare(b.name,"fr"))){
       $("edition").append(option(e.key,e.name+" ("+e.points.length+")"));
     }
-    $("edition").value=(!first&&((prev==="*"&&(comparison==="intra"||editions.length!==1))||editions.some(e=>e.key===prev)))?prev:(editions[0]?.key||"*");
+    $("edition").value=(!first&&((prev==="*"&&(intraMode(comparison)||editions.length!==1))||editions.some(e=>e.key===prev)))?prev:(editions[0]?.key||"*");
     selected=null;render();
   }
+  const intraMode=m=>m==="intra"||m==="intraEdition";
+  function priceBounds(){
+    return {min:$("min").value===""?0:Number($("min").value),max:$("max").value===""?Infinity:Number($("max").value)};
+  }
   function displayPoints(){
-    const min=$("min").value===""?0:Number($("min").value),max=$("max").value===""?Infinity:Number($("max").value);
+    const {min,max}=priceBounds();
     if(!Number.isFinite(min)||min<0||max<min||max<=0)return [];
     return editions.filter(e=>$("edition").value==="*"||e.key===$("edition").value).flatMap(e=>e.points)
             .filter(p=>p.price>=min&&p.price<=max&&(!$("owned").checked||p.owned)&&
-        ($("comparison").value==="intra"||$("filter-edition").value==="*"||p.editionKey===$("filter-edition").value||$("filter-edition").value===""));
+        (intraMode($("comparison").value)||$("filter-edition").value==="*"||p.editionKey===$("filter-edition").value||$("filter-edition").value===""));
   }
   function render(){
     const points=displayPoints(),all=$("edition").value==="*",ed=editions.find(e=>e.key===$("edition").value),comparison=$("comparison").value;
-    $("peer-note").textContent=comparison==="adjusted"?"Même édition et langue en priorité ; sinon comparaison globale à prix normalisé (si modèle ajusté disponible). Au moins 3 autres cartes, entre ⅔ et 1,5 fois le prix comparable.":comparison==="raw"?"Comparaison globale brute : au moins 3 autres cartes entre ⅔ et 1,5 fois le prix source. Les éditions ne sont pas corrigées.":"Même édition et langue : au moins 3 autres cartes entre ⅔ et 1,5 fois le prix source.";
+    $("peer-note").textContent=comparison==="adjusted"?"Même édition et langue en priorité ; sinon comparaison globale à prix normalisé (si modèle ajusté disponible). Au moins 3 autres cartes, entre ⅔ et 1,5 fois le prix comparable.":comparison==="raw"?"Comparaison globale brute : au moins 3 autres cartes entre ⅔ et 1,5 fois le prix source. Les éditions ne sont pas corrigées.":comparison==="intraEdition"?"Même édition, langues regroupées : au moins 3 autres cartes à prix source comparable. Effet langue non corrigé.":"Même édition et langue : au moins 3 autres cartes entre ⅔ et 1,5 fois le prix source.";
     $("total").textContent=loaded?num(points.length):"—";
     $("under").textContent=loaded?num(points.filter(p=>p.signal==="under").length):"—";
     $("over").textContent=loaded?num(points.filter(p=>p.signal==="over").length):"—";
     $("unclassified").textContent=loaded?num(points.filter(p=>p.signal==="unclassified").length):"—";
     $("scope").textContent="Périmètre : cartes possédées ou suivies, Unlimited au bloc Urza, hors Alpha/Beta et Power 9. Stock total, toutes langues et tous états, hors foil. "+($("mode").value==="trend"?"Le Trend n'est pas spécifique à une langue ou un état.":"Prix "+$("mode").value.slice(0,2)+" par langue ; stock non filtré par grade/langue.")+" "+($("timing").value==="atStock"?"Comparaison historique par semestre, à la date du relevé.":"Prix actuel confronté au dernier stock connu ; décalage potentiellement jusqu'à un an.");
     const summary=prepared?prepared.skipped:null;
-    $("sample").textContent=ed?"Échantillon de référence : "+ed.model.n+" stocks positifs":loaded?(comparison==="intra"?"Comparaison intra-édition":"Comparaison globale par période"):"Aucun relevé chargé";
+    $("sample").textContent=ed?"Échantillon de référence : "+ed.model.n+" stocks positifs":loaded?(intraMode(comparison)?"Comparaison intra-édition":"Comparaison globale par période"):"Aucun relevé chargé";
     $("coverage").textContent=summary?
-      prepared.universe+" impressions possédées/suivies dans le périmètre · "+prepared.total+" impressions relevées · "+prepared.rows.length+" avec prix compatible · "+summary.stale+" trop anciennes / dates invalides · "+summary.missingPrice+" sans prix compatible ou récent · "+summary.outsideUniverse+" non suivies/non possédées · "+summary.excluded+" hors périmètre · "+summary.conflict+" conflits de stock · "+summary.weakExcluded+" prix peu étayés écartés.":"";
+      prepared.universe+" impressions possédées/suivies dans le périmètre · "+prepared.total+" impressions relevées · "+prepared.rows.length+" avec prix compatible · "+points.length+" affichées (filtres de courbe/prix/collection) · "+summary.stale+" trop anciennes / dates invalides · "+summary.missingPrice+" sans prix compatible ou récent · "+summary.outsideUniverse+" non suivies/non possédées · "+summary.excluded+" hors périmètre · "+summary.conflict+" conflits de stock · "+summary.weakExcluded+" prix peu étayés écartés.":"";
     if(!loaded)$("fit-note").textContent="Charge les observations pour calculer une référence.";
     else if(all)$("fit-note").textContent="Choisis une référence pour afficher sa courbe. Les classements restent séparés par référence.";
     else if(!ed)$("fit-note").textContent="Aucun prix compatible et récent pour cette édition et ce mode.";
     else $("fit-note").textContent=ed.model.ok?
-      ed.model.n+" cartes de référence · "+(comparison==="adjusted"?ed.model.editionCount+" éditions · pente commune basée sur "+ed.model.withinN+" cartes · corrélation intra-groupes ":comparison==="raw"?"Diagnostic non ajusté · corrélation brute ":"Corrélation intra-édition ")+num(ed.model.rho)+" · bande robuste ×"+num(Math.exp(ed.model.band))+" · relevés âgés de "+Math.min(...ed.points.map(p=>p.stockAge))+" à "+Math.max(...ed.points.map(p=>p.stockAge))+" jours. "+(comparison==="adjusted"?"Axe prix normalisé ; prix source et référence réelle dans les résultats.":"Courbe indicative."):
+      ed.model.n+" cartes de référence · "+(comparison==="adjusted"?ed.model.editionCount+" éditions · pente commune basée sur "+ed.model.withinN+" cartes · corrélation intra-groupes ":comparison==="raw"?"Diagnostic non ajusté · corrélation brute ":"Corrélation intra-édition ")+num(ed.model.rho)+" · bande robuste ×"+num(Math.exp(ed.model.band))+" · relevés âgés de "+Math.min(...ed.points.map(p=>p.stockAge))+" à "+Math.max(...ed.points.map(p=>p.stockAge))+" jours. "+(comparison==="intraEdition"?"Langues regroupées, prix source non corrigés. ": "")+(comparison==="adjusted"?"Axe prix normalisé ; prix source et référence réelle dans les résultats.":"Courbe indicative."):
       ed.model.reason+" Les points restent affichés au prix source ; la comparaison directe de stocks reste disponible si assez de pairs.";
     if(!points.some(p=>p.key===selected))selected=null;
     renderChart(ed,points,all);
+    renderChartSearch(points,all);
     renderRanks(points);
     renderTable(points);
     renderDetail(points.find(p=>p.key===selected));
@@ -161,21 +166,25 @@
     if(!loaded||all||!points.length){
       root.append(elem("div",!loaded?"Charge tes données pour afficher le nuage de points.":all?"Sélectionne une période ou une référence pour afficher sa courbe.":"Aucune carte correspondant à ces filtres.","rv-empty"));return;
     }
-    const W=1050,H=475,L=88,R=1015,T=25,B=410;
+    // Match the actual plot container, so the SVG uses the available width
+    // instead of being letterboxed by a fixed max-height.
+    const W=Math.max(790,Math.round(root.clientWidth||1440)),H=W>=1100?700:Math.max(460,Math.round(W*.58)),L=105,R=W-32,T=32,B=H-65;
     const logarithmic=$("log").checked;
-    const xMax=Math.max(1,...points.map(p=>p.stock))*1.08;
+    const minStock=Math.min(...points.map(p=>p.stock));
+    const xMin=$("zero-origin").checked||minStock===0?0:minStock*.85;
+    const xMax=Math.max(xMin+1,1,...points.map(p=>p.stock))*1.12;
     const adjusted=ed?.mode==="adjusted"&&ed.model.ok,plotPrice=p=>adjusted?p.chartPrice:p.price;
     const pMin=Math.min(...points.map(plotPrice)), pMax=Math.max(...points.map(plotPrice));
     const yMin=logarithmic?Math.max(0.001,pMin/1.35):0;
     const yMax=Math.max(yMin*1.5,pMax*(logarithmic?1.4:1.12));
     const xf=logarithmic?Math.log1p:v=>v, yf=logarithmic?Math.log:v=>v;
-    const x=n=>L+(R-L)*xf(n)/xf(xMax);
+    const x=n=>L+(R-L)*(xf(n)-xf(xMin))/(xf(xMax)-xf(xMin));
     const y=n=>B-(B-T)*(yf(n)-yf(yMin))/(yf(yMax)-yf(yMin));
     const curveY=n=>Math.max(T-1000,Math.min(B+1000,y(n)));
     const svg=svgElement("svg",{viewBox:`0 0 ${W} ${H}`,role:"group","aria-label":"Nuage de points : stock Cardmarket et prix en euros"});
     const defs=svgElement("defs"),clip=svgElement("clipPath",{id:"rv-plot-clip"});clip.append(svgElement("rect",{x:L,y:T,width:R-L,height:B-T}));defs.append(clip);svg.append(defs);
     const grid=svgElement("g",{"font-size":12,fill:"#a6b8d0"});
-    const xt=logarithmic?logTicks(0,xMax,true):linearTicks(0,xMax);
+    const xt=logarithmic?logTicks(xMin,xMax,xMin===0):linearTicks(xMin,xMax);
     // On log1p axis, ticks 1 and 2 can collide only at huge scales; thin close labels.
     let priorX=-Infinity;
     for(const v of xt){const xx=x(v);if(xx-priorX<39)continue;priorX=xx;
@@ -190,7 +199,7 @@
     svg.append(grid);
     const plot=svgElement("g",{"clip-path":"url(#rv-plot-clip)"});
     if(ed?.model.ok){
-      const m=ed.model, start=m.minStock,end=Math.min(m.maxStock,xMax);
+      const m=ed.model, start=Math.max(m.minStock,xMin),end=Math.min(m.maxStock,xMax);
       if(end>=start){
         const path=[];
         for(let i=0;i<=100;i++){const v=Math.exp(Math.log(start)+(Math.log(end)-Math.log(start))*i/100), p=m.predict(v);path.push({x:x(v),mid:curveY(p),upper:curveY(p*Math.exp(m.band)),lower:curveY(p/Math.exp(m.band))});}
@@ -205,16 +214,61 @@
     }
     svg.append(plot);
     const dots=svgElement("g");
-    for(const p of [...points].sort((a,b)=>(a.signal==="unclassified"?-1:0)-(b.signal==="unclassified"?-1:0))){
-      const node=svgElement("circle",{class:"rv-point"+(p.key===selected?" rv-selected":"")+(p.timing==="current"&&p.stockAge>180?" rv-stale":"")+(p.weakPrice?" rv-weak":""),cx:x(p.stock),cy:y(plotPrice(p)),r:p.signal==="normal"||p.signal==="unclassified"?4.8:5.8,
-        fill:colors[p.signal],stroke:"#101a29","stroke-width":1.2,tabindex:0,role:"button","aria-label":p.name+", "+eur(p.price)+", "+p.stock+" exemplaires, "+labels[p.signal]});
-      node.dataset.key=p.key;node.append(svgElement("title",{},p.name+" — "+eur(p.price)+(adjusted?" (normalisé "+eur(p.chartPrice)+")":"")+" — "+num(p.stock)+" ex. ("+p.stockAge+" j) — "+labels[p.signal]+(p.deviation!==null?" ("+pct(p.deviation)+")":"")));
+    const query=M.baseName($("chart-search").value||"");
+    const match=p=>query.length>=2&&M.baseName(p.name).includes(query);
+    for(const p of [...points].sort((a,b)=>Number(match(a))-Number(match(b))||(a.signal==="unclassified"?-1:0)-(b.signal==="unclassified"?-1:0))){
+      const node=svgElement("circle",{class:"rv-point"+(p.key===selected?" rv-selected":"")+(p.timing==="current"&&p.stockAge>180?" rv-stale":"")+(p.weakPrice?" rv-weak":"")+(query.length>=2?(match(p)?" rv-point-match":" rv-point-muted"):""),cx:x(p.stock),cy:y(plotPrice(p)),r:p.signal==="normal"||p.signal==="unclassified"?4.8:5.8,
+        fill:colors[p.signal],stroke:"#101a29","stroke-width":1.2,tabindex:0,role:"button","aria-label":p.name+", "+eur(p.price)+", "+p.stock+" exemplaires, "+labels[p.signal]+", "+p.edition+" · "+p.langue});
+      node.dataset.key=p.key;node.append(svgElement("title",{},p.name+" · "+p.edition+" · "+p.langue+" — "+eur(p.price)+(adjusted?" (normalisé "+eur(p.chartPrice)+")":"")+" — "+num(p.stock)+" ex. ("+p.stockAge+" j) — "+labels[p.signal]+(p.deviation!==null?" ("+pct(p.deviation)+")":"")));
       node.addEventListener("click",()=>choose(p.key,false));
       node.addEventListener("focus",()=>choose(p.key,false));
       node.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose(p.key,false);}});
       dots.append(node);
     }
     svg.append(dots);root.append(svg);
+  }
+  const exclusionLabels={
+    excluded:"Hors périmètre ou édition désactivée",outsideUniverse:"Stock présent mais impression non possédée / non suivie",
+    stale:"Relevé trop ancien ou date future",missingPrice:"Pas de prix compatible avec le grade, la langue ou la date sélectionnés",
+    conflict:"Plusieurs stocks contradictoires à la même date",weakExcluded:"Prix peu étayé exclu par le filtre",
+    invalidStock:"Relevé invalide (date ou quantité)",noStock:"Aucun relevé de stock valide"
+  };
+  function renderChartSearch(visible,all){
+    const node=$("chart-matches"),q=M.baseName($("chart-search").value||"");
+    node.replaceChildren();node.hidden=!loaded||q.length<2;
+    if(node.hidden||!prepared)return;
+    const shown=new Set(visible.map(p=>p.key)),byKey=new Map(prepared.rows.map(p=>[p.key,p]));
+    const results=(prepared.diagnostics||[]).filter(r=>M.baseName(r.name).includes(q))
+      .sort((a,b)=>Number(M.baseName(b.name)===q)-Number(M.baseName(a.name)===q)||a.name.localeCompare(b.name)||a.edition.localeCompare(b.edition));
+    if(!results.length){node.append(elem("p","Aucune impression correspondant à cette recherche dans les relevés ni le suivi."));return;}
+    const {min,max}=priceBounds();
+    for(const r of results.slice(0,20)){
+      const row=elem("div",undefined,"rv-chart-match"),p=byKey.get(r.key);
+      let description=exclusionLabels[r.reason]||"Non disponible";
+      if(p){
+        const reasons=[];
+        if(p.price<min||p.price>max||max<min)reasons.push("hors limites de prix");
+        if($("owned").checked&&!p.owned)reasons.push("hors collection");
+        if(!shown.has(r.key)&&!reasons.length)reasons.push("autre édition / référence");
+        if(all)reasons.push("choisir une courbe");
+        description=eur(p.price)+" · "+num(p.stock)+" ex. · "+(reasons.length?reasons.join(" ; "):"Visible");
+      }
+      row.append(elem("span",r.name+" — "+r.edition+(p?" · "+p.langue:"")+" · "+description));
+      if(p){
+        const b=elem("button",shown.has(r.key)&&!all?"Localiser":"Afficher","rv-text-button");b.type="button";
+        b.addEventListener("click",()=>{
+          const group=editions.find(e=>e.points.some(v=>v.key===r.key));if(!group)return;
+          $("edition").value=group.key;
+          if(!intraMode($("comparison").value))$("filter-edition").value="*";
+          const bounds=priceBounds();
+          if(p.price<bounds.min||p.price>bounds.max||bounds.max<bounds.min){$("min").value="";$("max").value="";}
+          if($("owned").checked&&!p.owned)$("owned").checked=false;
+          render();choose(r.key,false);
+        });row.append(b);
+      }
+      node.append(row);
+    }
+    if(results.length>20)node.append(elem("p",results.length+" impressions trouvées ; précise le nom pour voir les autres."));
   }
   function choose(key,scroll=true){
     selected=key;
@@ -364,6 +418,10 @@
   $("discovery-prev").addEventListener("click",()=>{if(discoveryPage>0)discoveryPage--;renderDiscovery();});
   $("discovery-next").addEventListener("click",()=>{discoveryPage++;renderDiscovery();});
   for(const id of ["mode","language","age","italian","timing","comparison","weak"])$(id).addEventListener("change",()=>rebuild());
-  for(const id of ["edition","filter-edition","min","max","owned","log"])$(id).addEventListener("change",()=>render());
+  for(const id of ["edition","filter-edition","min","max","owned","log","zero-origin"])$(id).addEventListener("change",()=>render());
+  $("chart-search").addEventListener("input",()=>{
+    const points=displayPoints(),all=$("edition").value==="*",ed=editions.find(e=>e.key===$("edition").value);
+    renderChart(ed,points,all);renderChartSearch(points,all);
+  });
   $("search").addEventListener("input",()=>renderTable(displayPoints()));
 })();

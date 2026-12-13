@@ -3,7 +3,7 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 const M=require("../../frontend/relative-valuation-model");
 const frontend=path.resolve(__dirname,"../../frontend");
 const date=M.parisToday();
-function setup(authError=false,multi=false){
+function setup(authError=false,multi=false,special=false){
   const html=fs.readFileSync(path.join(frontend,"relative-valuation.html"),"utf8");
   const script=fs.readFileSync(path.join(frontend,"relative-valuation.js"),"utf8");
   class El {
@@ -25,10 +25,13 @@ function setup(authError=false,multi=false){
     for(let i=0;i<15;i++)examples.push(["Visions "+i,30+i*5,4000/(30+i*5)]);
     examples.push(["Chronicles 1",40,70],["Chronicles 2",90,18],["Chronicles 3",80,50]);
   }
-  const editionOf=n=>n.startsWith("Visions")?"Visions":n.startsWith("Chronicles")?"Chronicles":"Legends";
-  const stocks=examples.map(([nomCarte,availableCount])=>({nomCarte,edition:editionOf(nomCarte),langue:"English",availableCount,observationDate:date}));
-  const watchlistCards=examples.map(([nomCarte,s,price],i)=>({nomCarte,edition:editionOf(nomCarte),langue:"English",id:i+1,cardmarketId:i+1,trendPrice:price,marketReferenceType:"same_printing_market",referenceName:nomCarte,referenceEdition:editionOf(nomCarte),estimatedByCondition:{NM:price,EX:price*.8},observationDaysCount:1,owned:i%2===0}));
-  const observations=examples.map(([nomCarte,s,observedMinPrice])=>({nomCarte,edition:editionOf(nomCarte),langue:"English",condition:"NM",observationDate:date,observedMinPrice}));
+  if(special)examples.push(["Volcanic Island",30,1854.61],["FBB other",90,55],["Cheap card",150,3]);
+  const languageOf=n=>n==="Volcanic Island"?"French":n==="FBB other"?"Italian":"English";
+  const editionOf=n=>n==="Volcanic Island"||n==="FBB other"?"Foreign Black Bordered":n.startsWith("Visions")?"Visions":n.startsWith("Chronicles")?"Chronicles":"Legends";
+  const stocks=examples.map(([nomCarte,availableCount])=>({nomCarte,edition:editionOf(nomCarte),langue:languageOf(nomCarte),availableCount,observationDate:date}));
+  const watchlistCards=examples.map(([nomCarte,s,price],i)=>({nomCarte,edition:editionOf(nomCarte),langue:languageOf(nomCarte),id:i+1,cardmarketId:i+1,trendPrice:price,marketReferenceType:"same_printing_market",referenceName:nomCarte,referenceEdition:editionOf(nomCarte),estimatedByCondition:{NM:price,EX:price*.8},observationDaysCount:1,owned:i%2===0}));
+  const observations=examples.map(([nomCarte,s,observedMinPrice])=>({nomCarte,edition:editionOf(nomCarte),langue:languageOf(nomCarte),condition:"NM",observationDate:date,observedMinPrice}));
+  if(special)watchlistCards.push({nomCarte:"Missing stock",edition:"Foreign Black Bordered",langue:"French",id:998,owned:true,estimatedByCondition:{NM:120}});
   const requests=[];
   const ctx=vm.createContext({window:{RelativeValuation:M},document:{getElementById:element,createElement:tag=>new El(tag),createElementNS:(ns,tag)=>new El(tag)},
     location:{href:"https://sokomano-ship-it.github.io/mtg-portfolio2/relative-valuation.html"},
@@ -135,5 +138,41 @@ test("new discovery and printing comparator keep catalogue prices separate from 
   assert.ok(f("print-table").all("small").some(el=>el.textContent.includes("EX estimé")));
   f("discovery-mode").value="crossed";f("discovery-mode").events.change();
   assert.match(f("discovery-table").all("td")[0].textContent,/Aucune carte/);
+  assert.equal(p.requests.length,5);
+});
+
+test("chart comes before lists, is enlarged and does not impose default price bounds",()=>{
+  const html=fs.readFileSync(path.join(frontend,"relative-valuation.html"),"utf8");
+  const css=fs.readFileSync(path.join(frontend,"relative-valuation.css"),"utf8");
+  assert.ok(html.indexOf('id="rv-chart"')<html.indexOf('id="rv-print-form"'));
+  assert.ok(html.indexOf('id="rv-chart"')<html.indexOf('id="rv-discovery-table"'));
+  assert.match(html,/<option value="intraEdition">/);
+  assert.doesNotMatch(html.match(/<input id="rv-max"[^>]+>/)[0],/value=/);
+  assert.doesNotMatch(html.match(/<input id="rv-min"[^>]+>/)[0],/value=/);
+  assert.match(css,/\.rv-chart svg\{[^}]*max-height:none/);
+});
+test("Volcanic Island FBB priced above 500 is displayed without cap; search explains exclusion and reveals it",async()=>{
+  const p=setup(false,false,true),f=p.f;f("min").value="";f("max").value="";
+  await p.load();
+  const svg=f("chart").all("svg")[0];
+  assert.match(svg.attrs.viewBox,/0 0 1440 700/);
+  assert.ok(f("chart").all("circle").some(c=>c.attrs["aria-label"].startsWith("Volcanic Island,")));
+  assert.ok(f("chart").all("circle").some(c=>c.attrs["aria-label"].startsWith("Cheap card,")));
+  f("max").value="500";f("max").events.change();
+  assert.ok(!f("chart").all("circle").some(c=>c.attrs["aria-label"].startsWith("Volcanic Island,")));
+  f("chart-search").value="Volcanic Island";f("chart-search").events.input();
+  assert.ok(f("chart-matches").all("span").some(el=>el.textContent.includes("hors limites de prix")));
+  f("chart-matches").all("button")[0].events.click();
+  assert.equal(f("max").value,"");
+  const dot=f("chart").all("circle").find(c=>c.attrs["aria-label"].startsWith("Volcanic Island,"));
+  assert.ok(dot.attrs.class.includes("rv-point-match"));
+  f("chart-search").value="Missing stock";f("chart-search").events.input();
+  assert.ok(f("chart-matches").all("span").some(el=>el.textContent.includes("Aucun relevé de stock")));
+  f("comparison").value="intraEdition";await f("comparison").events.change();
+  f("edition").value=JSON.stringify(["edition","foreign black bordered","current"]);f("edition").events.change();
+  assert.equal(f("total").textContent,"2");
+  assert.equal(f("chart").all("circle").length,2);
+  assert.ok(f("filter-edition").disabled);
+  assert.match(f("peer-note").textContent,/langues regroupées/);
   assert.equal(p.requests.length,5);
 });

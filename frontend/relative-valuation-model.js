@@ -149,6 +149,22 @@
       card:first,langue:language,evidenceDate:obs?dateOnly(obs.observationDate):null,quality:"historical"};
   }
   function chooseGrade(rows,obsRows,stock,generatedAt,options,history,sharedIds) {
+    // Auto means a single available price for the printing, not duplicated
+    // stock per language. Try the preferred language first; if unavailable,
+    // another owned/followed language of the exact grade/printing is valid.
+    if(options.language!=="auto")return chooseGradeForLanguage(rows,obsRows,stock,generatedAt,options,history,sharedIds);
+    const preferred=chooseLanguage(rows,stock,"auto");
+    if(!preferred)return null;
+    const available=[...new Map(rows.filter(c=>c.langue).map(c=>[langKey(c.langue),c.langue])).values()];
+    const order=[preferred,...["english","french"].map(k=>available.find(l=>langKey(l)===k)).filter(Boolean),
+      ...available.sort((a,b)=>langKey(a).localeCompare(langKey(b)))];
+    for(const language of [...new Map(order.map(l=>[langKey(l),l])).values()]){
+      const p=chooseGradeForLanguage(rows,obsRows,stock,generatedAt,{...options,language},history,sharedIds);
+      if(p)return langKey(language)===langKey(preferred)?p:{...p,languageFallback:true,priceLabel:p.priceLabel+" (autre langue suivie, "+language+")"};
+    }
+    return null;
+  }
+  function chooseGradeForLanguage(rows,obsRows,stock,generatedAt,options,history,sharedIds) {
     const {today,mode,timing}=options;
     const grade=mode.startsWith("NM")?"NM":"EX";
     const language=chooseLanguage(rows,stock,options.language);
@@ -182,28 +198,31 @@
     const opts={today:parisToday(),maxAge:365,mode:"NMEstimated",language:"auto",timing:"current",includeItalian:true,includeWeak:true,...overrides};
     const {today,maxAge,mode,includeItalian,timing}=opts;
     const stocks=groupBy((input.stocks||[]).filter(validStock),stockKey);
+    const rawStockKeys=new Set((input.stocks||[]).filter(s=>s?.nomCarte&&s?.edition).map(stockKey));
     const allCards=trackedUniverse(input);
     const cards=groupBy(allCards,stockKey);
     const history=timing==="atStock"&&mode.endsWith("Estimated")?prepareHistorical(input,allCards):new Map();
     const directById=groupBy(allCards.filter(c=>directTrend(c)),c=>String(c.cardmarketId));
     const sharedIds=new Set([...directById].filter(([,a])=>new Set(a.map(stockKey)).size>1).map(([id])=>id));
     const obs=groupBy((input.observations||[]).filter(o=>o.nomCarte&&o.edition),stockKey);
-    const rows=[], skipped={excluded:0,outsideUniverse:0,stale:0,missingPrice:0,conflict:0,weakExcluded:0};
+    const rows=[], skipped={excluded:0,outsideUniverse:0,stale:0,missingPrice:0,conflict:0,weakExcluded:0},diagnostics=new Map();
+    const record=(key,c,reason)=>diagnostics.set(key,{key,name:c.nomCarte,edition:c.edition,editionKey:editionKey(c.edition),reason});
+    const reject=(key,c,reason)=>{skipped[reason]++;record(key,c,reason);};
     for(const [key,stockHistory] of stocks){
       const valid=stockHistory.filter(s=>age(s.observationDate,today)>=0).sort((a,b)=>b.observationDate.localeCompare(a.observationDate));
-      if(!valid.length){skipped.stale++;continue;}
+      if(!valid.length){reject(key,stockHistory[0],"stale");continue;}
       const stock=valid[0];
-      if(excluded(stock,includeItalian)){skipped.excluded++;continue;}
+      if(excluded(stock,includeItalian)){reject(key,stock,"excluded");continue;}
       const matches=cards.get(key)||[];
-      if(!matches.length){skipped.outsideUniverse++;continue;}
-      if(!recent(stock.observationDate,today,maxAge)){skipped.stale++;continue;}
-      if(new Set(valid.filter(s=>s.observationDate===stock.observationDate).map(s=>s.availableCount)).size>1){skipped.conflict++;continue;}
+      if(!matches.length){reject(key,stock,"outsideUniverse");continue;}
+      if(!recent(stock.observationDate,today,maxAge)){reject(key,stock,"stale");continue;}
+      if(new Set(valid.filter(s=>s.observationDate===stock.observationDate).map(s=>s.availableCount)).size>1){reject(key,stock,"conflict");continue;}
       const p=mode==="trend"?(timing==="current"?chooseTrend(matches,input.generatedAt,today,sharedIds):null):
         chooseGrade(matches,obs.get(key)||[],stock,input.generatedAt,opts,history,sharedIds);
-      if(!p){skipped.missingPrice++;continue;}
+      if(!p){reject(key,stock,"missingPrice");continue;}
       const priceConfidence=timing==="current"&&mode.endsWith("Estimated")&&Number.isFinite(Number(p.card.pricingConfidence))&&p.card.pricingConfidence!==null&&p.card.pricingConfidence!==undefined?Number(p.card.pricingConfidence):null;
       const weakPrice=p.quality==="indirect_unconfirmed"||(priceConfidence!==null&&priceConfidence<50);
-      if(!opts.includeWeak&&weakPrice){skipped.weakExcluded++;continue;}
+      if(!opts.includeWeak&&weakPrice){reject(key,stock,"weakExcluded");continue;}
       const previous=valid.find(s=>s.observationDate<stock.observationDate);
       const owned=matches.some(isOwned);
       const image=String(p.card.imageUrl||"");
@@ -219,11 +238,16 @@
         previousStock:previous?.availableCount??null,previousDate:previous?.observationDate??null,
         stockChange:previous&&previous.availableCount>0?(stock.availableCount/previous.availableCount-1)*100:null,
         price:p.price,priceDate:p.priceDate,priceLabel:p.priceLabel,evidenceDate:p.evidenceDate||null,
-        langue:p.langue,stockLanguage:stock.langue,owned,
+        langue:p.langue,stockLanguage:stock.langue,languageFallback:!!p.languageFallback,owned,
         priceConfidence,priceQuality:p.quality,weakPrice,
         imageUrl:/^https:\/\/cards\.scryfall\.io\//.test(image)?image:null});
     }
-    return {rows,skipped,total:stocks.size,universe:new Set(allCards.filter(c=>!excluded(c,includeItalian)).map(stockKey)).size};
+    for(const r of rows)diagnostics.set(r.key,{key:r.key,name:r.name,edition:r.edition,editionKey:r.editionKey,reason:"ready"});
+    for(const [key,matches] of cards)if(!diagnostics.has(key)){
+      const c=matches[0];
+      record(key,c,excluded(c,includeItalian)?"excluded":rawStockKeys.has(key)?"invalidStock":"noStock");
+    }
+    return {rows,skipped,diagnostics:[...diagnostics.values()],total:stocks.size,universe:new Set(allCards.filter(c=>!excluded(c,includeItalian)).map(stockKey)).size};
   }
   // Robust pairwise slopes; the deterministic cap bounds CPU/memory for the
   // all-edition view. All observations still contribute to intercept, bands and ranks.
@@ -332,7 +356,7 @@
     const editionN=mode==="adjusted"&&model.ok?model.editionN(r):group.filter(p=>editionOf(p)===editionOf(r)&&p.stock>0).length;
     const cohortN=mode==="adjusted"&&model.ok?model.cohortN(r):localGroup.filter(p=>p.stock>0).length;
     let peer=peerCompare(r,mode==="raw"?group:localGroup);
-    let peerScope=mode==="raw"?"Global brut":"Même édition/langue";
+    let peerScope=mode==="raw"?"Global brut":mode==="intraEdition"?"Même édition · langues regroupées":"Même édition/langue";
     if(mode==="adjusted"&&peer.peerStock===null&&model.ok){
       peer=peerCompare(r,group,p=>p.price/model.factor(p));peerScope="Global ajusté";
     }
@@ -342,6 +366,7 @@
       r.weakPrice?"Faible · prix peu étayé":
       mode==="adjusted"&&editionN<3?"Faible · édition très peu documentée":
       mode==="adjusted"&&cohortN<6?"Exploratoire · groupe peu documenté":
+      mode==="intraEdition"&&new Set(group.map(languageOf)).size>1?"Exploratoire · langues regroupées":
       (model.n>=25&&local>=8&&(r.stockAge<=90||r.timing==="atStock")&&model.rho<=-0.45?"Plus étayée":"Exploratoire");
     return {...r,...peer,peerScope,local,chartPrice,adjustmentFactor:factor,editionFactor:mode==="adjusted"&&model.ok?model.editionFactor(r):null,
       editionN,cohortN,comparisonMode:mode,reference:stable?predicted:null,deviation,signal,confidence,
@@ -358,6 +383,16 @@
     return result;
   }
   function analyze(rows,mode="intra") {
+    if(mode==="intraEdition"){
+      const result=[];
+      for(const [key,group] of groupBy(rows,r=>JSON.stringify(["edition",editionOf(r),periodOf(r)]))){
+        const model=fit(group),period=periodOf(group[0]);
+        const languages=new Set(group.map(languageOf));
+        result.push({key,name:group[0].edition+(languages.size>1?" · langues regroupées":"")+(period==="current"?"":" · "+period),mode,model,languageCount:languages.size,
+          points:group.map(r=>classify(r,group,model,mode,group,null))});
+      }
+      return result.sort((a,b)=>b.points.length-a.points.length||a.name.localeCompare(b.name));
+    }
     const inside=analyzeIntra(rows);
     if(mode==="intra")return inside.sort((a,b)=>b.points.length-a.points.length||a.name.localeCompare(b.name));
     if(mode!=="raw"&&mode!=="adjusted")throw new Error("Mode de comparaison inconnu.");
