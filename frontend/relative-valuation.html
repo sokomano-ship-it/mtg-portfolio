@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Valorisation relative - MTG Portfolio</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="relative-valuation.css?v=5">
+<link rel="stylesheet" href="relative-valuation.css?v=6.1">
 </head>
 <body class="rv-page">
 <header class="mtg-hero-header">
@@ -129,12 +129,12 @@
       <li>Bande robuste (MAD, multiplicateur minimum 1,30), au moins trois autres stocks locaux entre un tiers et trois fois le stock ; zéro stock affiché mais non classé. Les petits groupes sont signalés comme fragiles, pas traités comme une estimation certaine. Si la pente ajustée est insuffisante, aucune sous/sur-cotation globale ajustée n'est déduite. Les points restent au prix source.</li>
       <li>L'écart mesure un positionnement par rapport à une référence descriptive, pas une valeur intrinsèque ni une prévision. Le stock médian est un signal distinct : comparaison intra-édition/langue en priorité, ou globale à prix normalisé lorsque la comparaison locale manque (mode ajusté), ou globale brute (mode brut). Les filtres d’affichage édition, prix, recherche et collection n’altèrent pas la courbe ; le filtre de qualité source, la langue, l’âge maximal et le mode de prix déterminent en revanche l’échantillon.</li>
       <li>Réimpressions : en mode global ajusté, le rapport prix/référence est comparé à la médiane des rapports des autres éditions de la même carte, une contribution par édition, sans inclure la carte elle-même. Les relevés de stock doivent être séparés de 90 jours maximum et les prix de 30 jours maximum. Un écart négatif indique une version relativement moins chère après ajustement ; ce n'est pas une estimation de demande ou une prévision de prix. Le signal est distinct du signal global.</li>
-      <li>Découverte : prix publics indicatifs non-foil, sans grade : Trend Cardmarket si le produit a une identité propre vérifiée, sinon EUR Scryfall ; les éditions sans prix propre utilisent uniquement une référence marquée « proxy » pour proposer une vérification. Elles ne sont pas déclarées avoir franchi le seuil. Un franchissement constaté nécessite un relevé antérieur inférieur à 5 € et un nouveau relevé à 5 € ou plus de même source et impression. Une carte déjà suivie ou possédée reste dans le suivi, même sous 5 €. Aucun ajout ou retrait automatique.</li>
+      <li>Découverte : prix publics indicatifs non-foil, sans grade : Trend Cardmarket si le produit a une identité propre vérifiée, sinon EUR Scryfall ; les éditions sans prix propre utilisent uniquement une référence marquée « proxy » pour proposer une vérification. Elles ne sont pas déclarées avoir franchi le seuil. Un franchissement constaté nécessite un relevé antérieur inférieur à 5 € et un nouveau relevé à 5 € ou plus de même source et impression. Les variantes sont associées aux versions Cardmarket V.x à partir des correspondances vérifiées, jamais en supposant que la lettre Scryfall représente l’ordre des versions. Une carte déjà suivie ou possédée reste dans le suivi, même sous 5 €. Aucun ajout ou retrait automatique.</li>
       <li>Les bornes de prix d’affichage sont vides par défaut : les prix supérieurs à 500 € et inférieurs à 5 € ne sont plus masqués. Échantillon limité aux relevés saisis, généralement pour des cartes de plus de 5 €. Les volumes vendus, la demande et les tirages fiables ne sont pas disponibles dans les données du projet ; aucun score de demande ni prime de rareté arbitraire n'est appliqué. Une faible disponibilité n'est pas une preuve de sous-cotation.</li>
     </ul>
   </details>
 </main>
-<script src="relative-valuation-model.js?v=5"></script>
-<script src="relative-valuation.js?v=5"></script>
+<script src="relative-valuation-model.js?v=6.1"></script>
+<script src="relative-valuation.js?v=6.1"></script>
 </body>
 </html>

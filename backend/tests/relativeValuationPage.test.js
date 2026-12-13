@@ -3,7 +3,7 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 const M=require("../../frontend/relative-valuation-model");
 const frontend=path.resolve(__dirname,"../../frontend");
 const date=M.parisToday();
-function setup(authError=false,multi=false,special=false){
+function setup(authError=false,multi=false,special=false,variants=false){
   const html=fs.readFileSync(path.join(frontend,"relative-valuation.html"),"utf8");
   const script=fs.readFileSync(path.join(frontend,"relative-valuation.js"),"utf8");
   class El {
@@ -32,6 +32,9 @@ function setup(authError=false,multi=false,special=false){
   const watchlistCards=examples.map(([nomCarte,s,price],i)=>({nomCarte,edition:editionOf(nomCarte),langue:languageOf(nomCarte),id:i+1,cardmarketId:i+1,trendPrice:price,marketReferenceType:"same_printing_market",referenceName:nomCarte,referenceEdition:editionOf(nomCarte),estimatedByCondition:{NM:price,EX:price*.8},observationDaysCount:1,owned:i%2===0}));
   const observations=examples.map(([nomCarte,s,observedMinPrice])=>({nomCarte,edition:editionOf(nomCarte),langue:languageOf(nomCarte),condition:"NM",observationDate:date,observedMinPrice}));
   if(special)watchlistCards.push({nomCarte:"Missing stock",edition:"Foreign Black Bordered",langue:"French",id:998,owned:true,estimatedByCondition:{NM:120}});
+  if(variants){
+    for(const [id,vers] of [[801,1],[803,3]])watchlistCards.push({nomCarte:"Mishra's Factory (V."+vers+")",edition:"Antiquities",langue:"English",id,owned:false,scryfallId:"80a",estimatedByCondition:{NM:50}});
+  }
   const requests=[];
   const ctx=vm.createContext({window:{RelativeValuation:M},document:{getElementById:element,createElement:tag=>new El(tag),createElementNS:(ns,tag)=>new El(tag)},
     location:{href:"https://sokomano-ship-it.github.io/mtg-portfolio2/relative-valuation.html"},
@@ -40,7 +43,8 @@ function setup(authError=false,multi=false,special=false){
       requests.push([String(url),opts]);assert.equal(opts.method,"GET");assert.equal(opts.redirect,"error");
       let data;
       if(String(url).endsWith("watchlist.json"))data={generatedAt:date,watchlistCards};
-      else if(String(url).endsWith("edition-checklist.json"))data={generatedAt:date,editions:[{name:"Legends",cards:[{key:"Legends|untracked",name:"New card",scryfallId:"new",indicativePriceEur:6}]},{name:"Revised",cards:[{key:"Revised|under",name:"Under",scryfallId:"under",indicativePriceEur:8}]}]};
+      else if(String(url).endsWith("edition-checklist.json"))data={generatedAt:date,editions:[{name:"Legends",cards:[{key:"Legends|untracked",name:"New card",collectorNumber:"1",scryfallId:"new",indicativePriceEur:6}]},{name:"Revised",cards:[{key:"Revised|under",name:"Under",collectorNumber:"1",scryfallId:"under",indicativePriceEur:8}]},...(variants?[{name:"Antiquities",cards:["80a","80b","80c","80d"].map((n,i)=>({name:"Mishra's Factory",collectorNumber:n,scryfallId:n,key:"Antiquities|"+n,indicativePriceEur:100+i*10}))}]:[])]};
+      else if(String(url).endsWith("relative-variant-map.json"))data=variants?{versionMatches:{"Antiquities|Mishra's Factory|V.1":"80c","Antiquities|Mishra's Factory|V.2":"80a","Antiquities|Mishra's Factory|V.3":"80b","Antiquities|Mishra's Factory|V.4":"80d"}}:{versionMatches:{}};
       else if(String(url).endsWith("relative-discovery.json"))return {ok:false,status:404};
       else if(String(url).endsWith("estimated-price-history.json"))data=watchlistCards.map(c=>({cardId:c.id,date,estimatedByCondition:c.estimatedByCondition}));
       else if(String(url).endsWith("tracked-price-history.json"))data=[];
@@ -55,7 +59,7 @@ function setup(authError=false,multi=false,special=false){
 }
 test("page loads only GET, renders actual computed points, filters, rank and card link",async()=>{
   const p=setup();await p.load();const f=p.f;
-  assert.equal(p.requests.length,5);
+  assert.equal(p.requests.length,6);
   assert.equal(p.requests.filter(([u])=>u.includes("stock=1")).length,1);
   assert.equal(p.requests.find(([u])=>u.endsWith("watchlist.json"))[1].headers,undefined);
   assert.equal(f("edition").value,JSON.stringify(["global","adjusted","current"]));
@@ -70,7 +74,7 @@ test("page loads only GET, renders actual computed points, filters, rank and car
   f("language").value="French";await f("language").events.change();assert.equal(f("total").textContent,"0");
   f("mode").value="trend";await f("mode").events.change();f("comparison").value="intra";await f("comparison").events.change();f("edition").value="*";f("edition").events.change();
   assert.equal(f("chart").all("circle").length,0);assert.equal(f("under-list").all("button").length,1);
-  assert.equal(p.requests.length,5);
+  assert.equal(p.requests.length,6);
   f("owned").checked=true;f("owned").events.change();assert.ok(Number(f("total").textContent)<23);
 });
 test("401 fails clearly and does not display fake or stale data",async()=>{
@@ -87,14 +91,14 @@ test("navigation additions and Vercel rewrites present for all module assets",()
 
 test("historical only loads on request, NM/EX snapshots remain separate and no POST",async()=>{
   const p=setup();await p.load();const f=p.f;
-  assert.equal(p.requests.length,5);
+  assert.equal(p.requests.length,6);
   f("timing").value="atStock";await f("timing").events.change();
-  assert.equal(p.requests.length,7);
+  assert.equal(p.requests.length,8);
   assert.match(f("history-status").textContent,/Historique chargé/);
   assert.equal(f("edition").value,JSON.stringify(["global","adjusted",date.substring(0,4)+" S"+(Number(date.substring(5,7))<=6?1:2)]));
   assert.equal(f("under").textContent,"1");
   f("mode").value="EXEstimated";await f("mode").events.change();
-  assert.equal(p.requests.length,7);
+  assert.equal(p.requests.length,8);
   assert.ok(f("chart").all("circle").length>0);
   f("mode").value="trend";await f("mode").events.change();assert.equal(f("timing").value,"current");assert.equal(f("timing").disabled,true);
 });
@@ -119,7 +123,7 @@ test("global adjusted view allows filtering a sparse edition without refitting; 
   assert.equal(f("filter-edition").disabled,true);
   f("edition").value=JSON.stringify(["chronicles","english","current"]);f("edition").events.change();
   assert.match(f("fit-note").textContent,/Au moins 10/);
-  assert.equal(p.requests.length,5);
+  assert.equal(p.requests.length,6);
 });
 
 test("new discovery and printing comparator keep catalogue prices separate from estimates and prefill links only",async()=>{
@@ -138,7 +142,7 @@ test("new discovery and printing comparator keep catalogue prices separate from 
   assert.ok(f("print-table").all("small").some(el=>el.textContent.includes("EX estimé")));
   f("discovery-mode").value="crossed";f("discovery-mode").events.change();
   assert.match(f("discovery-table").all("td")[0].textContent,/Aucune carte/);
-  assert.equal(p.requests.length,5);
+  assert.equal(p.requests.length,6);
 });
 
 test("chart comes before lists, is enlarged and does not impose default price bounds",()=>{
@@ -174,5 +178,23 @@ test("Volcanic Island FBB priced above 500 is displayed without cap; search expl
   assert.equal(f("chart").all("circle").length,2);
   assert.ok(f("filter-edition").disabled);
   assert.match(f("peer-note").textContent,/langues regroupées/);
-  assert.equal(p.requests.length,5);
+  assert.equal(p.requests.length,6);
+});
+
+test("verified V.x variant is shown in discovery and Administration link, already followed variants are omitted",async()=>{
+  const p=setup(false,false,false,true);await p.load();const f=p.f;
+  f("discovery-search").value="Mishra's Factory";f("discovery-search").events.input();
+  const rows=f("discovery-table").all("tr");
+  assert.equal(rows.length,2);
+  const names=rows.map(r=>r.all("td")[0].textContent);
+  assert.deepEqual(names,["Mishra's Factory (V.4)","Mishra's Factory (V.2)"]);
+  const links=rows.map(r=>new URL(r.all("a")[0].href).searchParams.get("rvTrackName"));
+  assert.deepEqual(links,names);
+  f("discovery-search").value="Mishra's Factory (V.4)";f("discovery-search").events.input();
+  assert.equal(f("discovery-table").all("tr").length,1);
+  assert.equal(f("discovery-table").all("td")[0].textContent,"Mishra's Factory (V.4)");
+  f("print-name").value="Mishra's Factory";f("print-form").events.submit({preventDefault(){}});
+  assert.match(f("print-note").textContent,/4 impression/);
+  for(const v of [1,2,3,4])assert.ok(f("print-table").all("small").some(el=>el.textContent.includes("Mishra's Factory (V."+v+")")));
+  assert.equal(p.requests.length,6);
 });

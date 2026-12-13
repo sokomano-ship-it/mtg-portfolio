@@ -73,7 +73,7 @@ async function build(checklist,previous={rows:[]},getSet=fetchSet,date=new Date(
     if(!cache.has(key))cache.set(key,await getSet(code,lang));
     return cache.get(key);
   }
-  const result=[], warnings=[];
+  let result=[]; const warnings=[];
   const existing=new Map((checklist.editions||[]).map(e=>[M.editionKey(e.name),e]));
   const additional=[{name:"Rinascimento",code:"rin",cards:[]}].filter(e=>!existing.has(M.editionKey(e.name))&&!existing.has("renaissance italian"));
   for(const e of [...(checklist.editions||[]),...additional]){
@@ -93,25 +93,31 @@ async function build(checklist,previous={rows:[]},getSet=fetchSet,date=new Date(
       }
       throw err;
     }
+    // Filter the live response too: a Scryfall set query includes special
+    // nonfoil printings and may contain explicitly flagged numeric promos.
+    const eligible=c=>M.catalogueEligible({...c,edition,nomCarte:c.name});
+    generic=generic.filter(eligible);
     const byId=new Map(generic.map(c=>[c.id,c]));
     const englishByNumber=new Map(generic.filter(c=>c.lang==="en").map(c=>[String(c.collector_number),c]));
     let itByNumber=new Map();
     if(italian){
-      try{itByNumber=new Map((await fetch(e.code,"it")).filter(c=>c.lang==="it").map(c=>[String(c.collector_number),c]));}
+      try{itByNumber=new Map((await fetch(e.code,"it")).filter(c=>c.lang==="it"&&eligible(c)).map(c=>[String(c.collector_number),c]));}
       catch(err){if(!/HTTP 404/.test(err.message))throw err;warnings.push(edition+": prix italien distinct indisponible ; candidats proxy seulement ("+err.message+")");}
     }
-    const sourceRows=cards.length?cards:generic.filter(c=>!M.excluded({edition,nomCarte:c.name},true)&&c.nonfoil!==false).map(c=>({
-      key:edition+"|"+c.id,edition,nomCarte:c.name,collectorNumber:String(c.collector_number||""),scryfallId:c.id,language:M.languageHint(edition),variant:"",owned:false
+    const sourceRows=cards.length?cards:generic.map(c=>({
+      key:edition+"|"+c.id,edition,nomCarte:c.name,category:"normal",collectorNumber:String(c.collector_number||""),scryfallId:c.id,language:M.languageHint(edition),variant:"",owned:false
     }));
     if(!sourceRows.length)throw Error("Aucune carte pour "+edition);
     for(const row of sourceRows){
       // Existing custom variants with no verified printing ID stay unpriced.
-      const exact=byId.get(row.scryfallId), english=exact||englishByNumber.get(row.collectorNumber);
+      const byExactId=byId.get(row.scryfallId);
+      const exact=byExactId&&String(byExactId.collector_number)===String(row.collectorNumber)&&M.baseName(byExactId.name)===M.baseName(row.nomCarte)?byExactId:null;
+      const english=exact||englishByNumber.get(row.collectorNumber);
       const it=italian?itByNumber.get(row.collectorNumber):null;
       let price=null,priceType="missing",sourceEdition=edition,priceSource=null,productId=null;
       const custom=String(row.key||"").includes("|custom:");
       const itQuote=quote(it,trend);
-      if(!custom&&italian&&it&&english&&M.baseName(it.name)===M.baseName(row.nomCarte)&&it.cardmarket_id&&english.cardmarket_id&&it.cardmarket_id!==english.cardmarket_id&&itQuote.price){
+      if(!custom&&italian&&it&&english&&M.baseName(english.name)===M.baseName(row.nomCarte)&&M.baseName(it.name)===M.baseName(row.nomCarte)&&it.cardmarket_id&&english.cardmarket_id&&it.cardmarket_id!==english.cardmarket_id&&itQuote.price){
         ({price,priceSource}=itQuote);priceType="indicative";productId=Number(it.cardmarket_id)||null;
       }else if(!custom&&proxy){
         // Use only the exact proxy product, never present it as the actual edition.
@@ -126,6 +132,7 @@ async function build(checklist,previous={rows:[]},getSet=fetchSet,date=new Date(
     }
   }
   if(!result.length)throw Error("Catalogue de découverte vide");
+  result=M.rejectSharedVariantPrices(result);
   const products=new Map();
   for(const r of result)if(r.priceType==="indicative"&&r.productId){
     if(!products.has(r.productId))products.set(r.productId,new Set());
@@ -144,6 +151,17 @@ async function main(){
   try{trend=await marketTrend();}catch(err){warning="Price Guide indisponible, fallback EUR Scryfall : "+err.message;}
   const snapshot=await build(checklist,previous,fetchSet,new Date().toISOString(),trend);
   if(warning)snapshot.warnings.push(warning);
+  // Static supplement (including verified Mishra's Factory variants), with
+  // the project's current manually maintained versionMatches taking precedence.
+  const readVersionMatches=file=>{
+    if(!fs.existsSync(file))return {};
+    const data=JSON.parse(fs.readFileSync(file,"utf8"));
+    return data.versionMatches||{};
+  };
+  snapshot.versionMatches={
+    ...readVersionMatches(path.join(root,"frontend/data/relative-variant-map.json")),
+    ...readVersionMatches(path.join(root,"backend/edition-checklist-overrides.json"))
+  };
   const tmp=out+".tmp";
   fs.writeFileSync(tmp,JSON.stringify(snapshot));
   fs.renameSync(tmp,out);

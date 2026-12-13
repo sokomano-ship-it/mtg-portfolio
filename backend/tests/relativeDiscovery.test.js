@@ -39,3 +39,21 @@ test("daily catalog uses unique Italian product only, proxies FWB/shared IT and 
  assert.equal(row("Revised","Meekstone").priceSource,"Cardmarket Trend");
  assert.ok(tracked.rows.every(r=>r.crossedAt===null));
 });
+
+test("daily discovery ignores stamped and numeric promo issues and refuses mismatched printing numbers",async()=>{
+ const c=(name,id,num,category="normal")=>({name,key:id,scryfallId:id,collectorNumber:num,category});
+ const checklist={generatedAt:day,editions:[{name:"Urza's Saga",code:"usg",cards:[
+   c("Fire Ants","fire","187"),c("Fire Ants","stamp","187s","special"),c("Promo","promo","20"),
+   c("Mismatched","wrong","23")]},
+   {name:"Antiquities",code:"atq",cards:[c("Mishra's Factory","a","80a"),c("Mishra's Factory","b","80b")]}]};
+ const mk=(name,id,num,eur,extra={})=>({name,id,collector_number:num,lang:"en",nonfoil:true,prices:{eur},...extra});
+ const result=await build(checklist,{rows:[]},async code=>{
+   if(code==="rin")return [mk("Normal Italian","italian","1",9,{lang:"it"}),mk("Promo Italian","p","2",50,{lang:"it",promo:true}),mk("Stamped Italian","s","3s",90,{lang:"it"})];
+   if(code==="atq")return [mk("Mishra's Factory","a","80a",99,{cardmarket_id:999}),mk("Mishra's Factory","b","80b",99,{cardmarket_id:999})];
+   return [mk("Fire Ants","fire","187",.43),mk("Fire Ants","stamp","187s",68.62),mk("Promo","promo","20",99,{promo:true}),mk("Mismatched","wrong","24",100)];
+ },day);
+ assert.deepEqual(result.rows.filter(r=>r.nomCarte==="Fire Ants").map(r=>r.price),[.43]);
+ assert.ok(!result.rows.some(r=>r.nomCarte==="Stamped Italian"||r.nomCarte==="Promo Italian"));
+ assert.ok(result.rows.filter(r=>["Promo","Mismatched","Mishra's Factory"].includes(r.nomCarte)).every(r=>r.price===null&&r.priceType==="missing"));
+ assert.equal(result.rows.find(r=>r.nomCarte==="Normal Italian").price,9);
+});

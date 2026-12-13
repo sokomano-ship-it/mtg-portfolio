@@ -437,17 +437,32 @@
   }
   // Catalogue export is independent of the owned/tracked price engine. A proxy
   // is only a candidate to verify manually, never a real price or model input.
+  // Scryfall also catalogues stamped cards, misprints, tokens and test
+  // printings under the parent set code. Never turn those into candidates
+  // for a normally printed card. Arabian Nights has 14 legitimate dagger
+  // variants (light/dark mana); keep the verified regular variants.
+  const ARABIAN_DAGGERS=new Set(["2†","7†","8†","11†","13†","15†","25†","27†","31†","33†","37†","43†","52†","55†"]);
+  function catalogueEligible(c) {
+    const n=norm(c.collectorNumber??c.collector_number),e=editionKey(c.edition);
+    const arabian=e==="arabian nights"&&ARABIAN_DAGGERS.has(n);
+    if(!c.nomCarte||!e||excluded(c,true)||String(c.key||"").includes("|custom:"))return false;
+    if(c.category&&c.category!=="normal"&&!(arabian&&c.category==="special"))return false;
+    if(c.promo===true||c.digital===true||c.oversized===true||c.nonfoil===false||
+      c.set_type==="promo"||["token","double_faced_token","emblem","art_series"].includes(c.layout))return false;
+    if(e==="foreign black bordered"&&n==="306a")return false;
+    return arabian||/^\d+[a-d]?$/.test(n);
+  }
   function catalogueFallback(checklist) {
     if(!Array.isArray(checklist?.editions))return [];
     const rows=[], lookup=new Map();
     for(const e of checklist.editions)for(const c of e.cards||[]){
-      if(c.scryfallId&&positive(c.indicativePriceEur))lookup.set(JSON.stringify([editionKey(e.name),c.scryfallId]),positive(c.indicativePriceEur));
+      if(catalogueEligible({...c,edition:e.name,nomCarte:c.name})&&c.scryfallId&&positive(c.indicativePriceEur))lookup.set(JSON.stringify([editionKey(e.name),c.scryfallId]),positive(c.indicativePriceEur));
     }
     const proxies={"foreign white bordered":"revised","legends italian":"legends","the dark italian":"the dark"};
     for(const e of checklist.editions)for(const c of e.cards||[]){
       const entry={edition:e.name,nomCarte:c.name,collectorNumber:c.collectorNumber||"",scryfallId:c.scryfallId||null,
-        key:c.key||JSON.stringify([editionKey(e.name),c.scryfallId||c.collectorNumber||c.name]),language:languageHint(e.name),variant:c.variant||"",owned:Number(c.owned)>0};
-      if(excluded(entry,true)||c.category==="token")continue;
+        category:c.category,key:c.key||JSON.stringify([editionKey(e.name),c.scryfallId||c.collectorNumber||c.name]),language:languageHint(e.name),variant:c.variant||"",owned:Number(c.owned)>0};
+      if(!catalogueEligible({...c,...entry}))continue;
       const proxy=proxies[editionKey(e.name)],direct=proxy?null:positive(c.indicativePriceEur);
       const proxyPrice=proxy&&c.scryfallId&&!String(c.key||"").includes("|custom:")?lookup.get(JSON.stringify([proxy,c.scryfallId])):null;
       rows.push({...entry,price:direct??proxyPrice??null,priceType:direct?"indicative":proxyPrice?"proxy":"missing",
@@ -455,28 +470,103 @@
     }
     return rows;
   }
+  function rejectSharedVariantPrices(rows) {
+    const ids=new Map();
+    for(const r of rows)if(r.productId&&positive(r.price)){
+      const key=JSON.stringify([editionKey(r.edition),String(r.productId)]);
+      if(!ids.has(key))ids.set(key,new Set());
+      ids.get(key).add(JSON.stringify([baseName(r.nomCarte),norm(r.collectorNumber)]));
+    }
+    return rows.map(r=>{
+      const key=JSON.stringify([editionKey(r.edition),String(r.productId)]);
+      return ids.get(key)?.size>1?{...r,price:null,priceType:"missing",priceSource:null,crossedAt:null}:r;
+    });
+  }
   function catalogueRows(input) {
     const fallback=catalogueFallback(input.checklist);
-    const rows=Array.isArray(input.catalogue?.rows)?input.catalogue.rows.filter(c=>c.nomCarte&&c.edition&&!excluded(c,true)):[];
+    // Older deployed snapshots did not include the category or promo flag.
+    // Apply the same rule on read, and reject known nonstandard checklist
+    // identities (including numeric exceptions) before using their prices.
+    const rejected=new Set();
+    for(const e of input.checklist?.editions||[])for(const c of e.cards||[]){
+      if(!catalogueEligible({...c,edition:e.name,nomCarte:c.name})){
+        if(c.key)rejected.add(JSON.stringify([editionKey(e.name),c.key]));
+      }
+    }
+    const rows=Array.isArray(input.catalogue?.rows)?input.catalogue.rows.filter(c=>catalogueEligible(c)&&!rejected.has(JSON.stringify([editionKey(c.edition),c.key]))):[];
     const fresh=recent(input.catalogue?.generatedAt,input.today||parisToday(),14);
     if(!fresh||!rows.length)return fallback;
     // Current catalogue export can contain extra printings, e.g. Rinascimento.
     // Do not duplicate the fallback if the same edition was freshly exported.
     const covered=new Set(rows.map(c=>editionKey(c.edition)));
-    return [...rows,...fallback.filter(c=>!covered.has(editionKey(c.edition)))];
+    return rejectSharedVariantPrices([...rows,...fallback.filter(c=>!covered.has(editionKey(c.edition)))]);
+  }
+  // Cardmarket version numbers are not Scryfall artwork/collector order.
+  // Version associations come exclusively from the verified mapping table.
+  function versionLabel(v){
+    const m=String(v??"").trim().match(/^v\.?\s*(\d+)$/i);
+    return m&&Number(m[1])>0?"V."+Number(m[1]):null;
+  }
+  function trackedVersion(c){
+    const m=String(c.nomCarte||"").match(/\(v\.?\s*(\d+)\)\s*$/i);
+    const a=m?versionLabel("V."+m[1]):null,b=versionLabel(c.version);
+    return a&&b&&a!==b?null:a||b;
+  }
+  function displayVariant(name,version){
+    if(!version)return name;
+    return String(name).replace(/\s*\(v\.?\s*\d+\)\s*$/i,"")+" ("+version+")";
+  }
+  function variantLookup(input){
+    const sources=[input.variantMap?.versionMatches,input.catalogue?.versionMatches];
+    const merged=Object.assign({},...sources.filter(x=>x&&typeof x==="object"&&!Array.isArray(x)));
+    const vToNumber=new Map(),nToVersion=new Map();
+    for(const [raw,value] of Object.entries(merged)){
+      const parts=raw.split("|");if(parts.length!==3)continue;
+      const [edition,name,v]=parts,version=versionLabel(v),number=norm(value);
+      if(!edition||!name||!version||!number)continue;
+      const family=JSON.stringify([editionKey(edition),baseName(name)]);
+      const vk=JSON.stringify([family,version]),nk=JSON.stringify([family,number]);
+      if(!vToNumber.has(vk))vToNumber.set(vk,new Set());
+      if(!nToVersion.has(nk))nToVersion.set(nk,new Set());
+      vToNumber.get(vk).add(number);nToVersion.get(nk).add(version);
+    }
+    return (c)=>{
+      const family=JSON.stringify([editionKey(c.edition),baseName(c.nomCarte)]),number=norm(c.collectorNumber);
+      const versions=nToVersion.get(JSON.stringify([family,number]));
+      if(versions?.size!==1)return null;
+      const v=[...versions][0],numbers=vToNumber.get(JSON.stringify([family,v]));
+      return numbers?.size===1?v:null;
+    };
   }
   function catalogueIndex(input) {
     const rows=catalogueRows(input), universe=trackedUniverse(input).filter(c=>!excluded(c,true));
     const nameKey=c=>JSON.stringify([editionKey(c.edition),baseName(c.nomBase||c.nomCarte)]);
-    const byName=groupBy(universe,nameKey), catalogNames=groupBy(rows,nameKey);
+    const byName=groupBy(universe,nameKey),catalogNames=groupBy(rows,nameKey),mappedVersion=variantLookup(input);
     return rows.map(c=>{
-      const candidates=byName.get(nameKey(c))||[], variants=catalogNames.get(nameKey(c))||[];
-      const exact=candidates.filter(v=>c.scryfallId&&v.scryfallId===c.scryfallId);
-      // A shared Scryfall id across several catalog variants is not sufficient.
+      const candidates=byName.get(nameKey(c))||[],variants=catalogNames.get(nameKey(c))||[];
+      const uniqueNumber=norm(c.collectorNumber)&&variants.filter(v=>norm(v.collectorNumber)===norm(c.collectorNumber)).length===1;
+      const version=uniqueNumber&&!String(c.key||"").includes("|custom:")?mappedVersion(c):null;
       const idUnique=c.scryfallId&&variants.filter(v=>v.scryfallId===c.scryfallId).length===1;
-      const matches=idUnique&&exact.length?exact:variants.length===1?candidates:[];
-      const status=matches.length||(!Array.isArray(input.watchlist)&&c.owned)?"followed":candidates.length?"ambiguous":"unfollowed";
-      return {...c,status,matches,variantCount:variants.length};
+      // For verified variants, the *name version* is authoritative. Some tracked
+      // variants share one incorrect Scryfall/Cardmarket id, so never use that id
+      // as a substitute for the known version association.
+      let matches=[],ambiguous=false;
+      if(version){
+        matches=candidates.filter(v=>trackedVersion(v)===version);
+        ambiguous=!matches.length&&candidates.some(v=>!trackedVersion(v));
+      }else if(variants.length===1){
+        matches=candidates;
+      }else{
+        // No verified version: an exact ID can only match a non-versioned
+        // catalogue/collection record. Versioned tracked rows are not resolved
+        // through IDs that could have been reused across artwork.
+        matches=idUnique?candidates.filter(v=>!trackedVersion(v)&&!v.version&&!/\(v\.?\s*\d+\)/i.test(v.nomCarte)&&v.scryfallId===c.scryfallId):[];
+        ambiguous=!matches.length;
+      }
+      const status=matches.length||(!Array.isArray(input.watchlist)&&c.owned)?"followed":ambiguous?"ambiguous":"unfollowed";
+      const trackName=displayVariant(c.nomCarte,version);
+      return {...c,status,matches,variantCount:variants.length,verifiedVersion:version,trackName,
+        canPrefill:status!=="ambiguous"&&(!!version||variants.length===1)};
     });
   }
   function discoveries(input,threshold=5) {
@@ -498,6 +588,7 @@
     const adjusted=new Map(current.map(p=>[p.key,p]));
     const stocks=groupBy((input.stocks||[]).filter(s=>validStock(s)&&age(s.observationDate,today)>=0),stockKey);
     const observations=groupBy(input.observations||[],stockKey);
+    const catalogue=catalogueIndex(input).filter(c=>baseName(c.nomCarte)===name);
     const byPrinting=groupBy(universe.filter(c=>baseName(c.nomBase||c.nomCarte)===name),stockKey);
     const result=[];
     for(const [key,matches] of byPrinting){
@@ -508,20 +599,21 @@
         {today,mode:grade+"Estimated",timing:"current",language:"auto"},new Map(),sharedIds);
       const card=p?.card||matches[0],a=adjusted.get(key);
       const confidence=p&&p.card.pricingConfidence!==null&&p.card.pricingConfidence!==undefined&&Number.isFinite(Number(p.card.pricingConfidence))?Number(p.card.pricingConfidence):null;
-      result.push({name:card.nomCarte,edition:card.edition,language:p?.langue||card.langue,price:p?.price??null,
+      const cat=catalogue.find(c=>c.matches.some(v=>stockKey(v)===key));
+      result.push({name:displayVariant(card.nomCarte,trackedVersion(card)),edition:card.edition,language:p?.langue||card.langue,price:p?.price??null,
         priceType:p?"estimated":"missing",priceDate:p?.priceDate||null,weak:p?.quality==="indirect_unconfirmed"||(confidence!==null&&confidence<50),
         owned:matches.some(isOwned),tracked:true,stock:stock?.availableCount??null,stockDate:stock?.observationDate||null,stockAge:stock?age(stock.observationDate,today):null,
-        adjusted:a&&p&&a.price===p.price&&langKey(a.langue)===langKey(p.langue)?a:null,collectorNumber:"",key});
+        adjusted:a&&p&&a.price===p.price&&langKey(a.langue)===langKey(p.langue)?a:null,collectorNumber:cat?.collectorNumber||"",verifiedVersion:cat?.verifiedVersion||null,key});
     }
-    for(const c of catalogueIndex(input).filter(c=>baseName(c.nomCarte)===name&&c.status!=="followed")){
-      result.push({name:c.nomCarte,edition:c.edition,language:c.language,price:recent(c.priceDate,today,14)?positive(c.price):null,
+    for(const c of catalogue.filter(c=>c.status!=="followed")){
+      result.push({name:c.trackName,edition:c.edition,language:c.language,price:recent(c.priceDate,today,14)?positive(c.price):null,
         priceType:c.priceType,priceDate:c.priceDate,weak:true,owned:false,tracked:false,stock:null,stockDate:null,stockAge:null,
-        adjusted:null,collectorNumber:c.collectorNumber,key:c.key,status:c.status,sourceEdition:c.sourceEdition,priceSource:c.priceSource,variantCount:c.variantCount});
+        adjusted:null,collectorNumber:c.collectorNumber,key:c.key,status:c.status,sourceEdition:c.sourceEdition,priceSource:c.priceSource,variantCount:c.variantCount,verifiedVersion:c.verifiedVersion,canPrefill:c.canPrefill});
     }
     result.sort((a,b)=>(a.adjusted?.reprintDeviation??Infinity)-(b.adjusted?.reprintDeviation??Infinity)||
       (a.priceType!=="estimated")-(b.priceType!=="estimated")||(a.price??Infinity)-(b.price??Infinity)||a.edition.localeCompare(b.edition));
     return result;
   }
   return {stockKey,editionKey,langKey,baseName,excluded,languageHint,parisToday,prepare,fit,fitAdjusted,analyze,peerCompare,ageConfidence,MIN_SAMPLE,
-    withReprints,catalogueFallback,catalogueRows,catalogueIndex,discoveries,comparePrintings};
+    withReprints,catalogueEligible,rejectSharedVariantPrices,catalogueFallback,catalogueRows,catalogueIndex,discoveries,comparePrintings};
 });

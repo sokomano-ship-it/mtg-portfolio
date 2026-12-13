@@ -1,37 +1,28 @@
-# Valorisation relative V5 — graphique, regroupement des langues, diagnostic
+# Valorisation relative V6 corrigée — versions Cardmarket et découverte fiable
 
-Mise à jour incrémentale après installation réussie de la V4. Le ZIP ne contient
-que les quatre fichiers du module, deux tests et ce guide. Aucun changement
-aux algorithmes de prix, aux données, à l’administration, à Turso, à Vercel ni
-aux workflows GitHub Actions.
+Mise à jour incrémentale après installation de la V5. Remplace intégralement le ZIP V6 précédent (ne pas installer les deux). Les algorithmes de
+prix existants, le modèle statistique, Turso, le classeur Excel, l'API et les
+workflows GitHub Actions ne sont pas modifiés.
 
-## Installation Windows CMD
+## Installation CMD
 
-Placer le ZIP dans Documents. Vérifier d'abord l'état local :
+Télécharger le ZIP dans Documents puis :
 
 ```cmd
 cd /d C:\Users\sokom\Documents\mtg-portfolio2
 git status --short
-```
-
-Si le dépôt contient des modifications locales non liées, les sauvegarder
-séparément avant extraction. Un classeur Excel modifié n'a pas besoin d'être
-commité avec la V5. Après extraction :
-
-```cmd
-tar -xf ..\mtg-portfolio-valorisation-relative-v5.zip
-node --test backend\tests\relativeValuation.test.js backend\tests\relativeValuationPage.test.js
-git add frontend/relative-valuation* backend/tests/relativeValuation* INSTALLATION-VALORISATION-RELATIVE.md
+tar -xf ..\mtg-portfolio-valorisation-relative-v6-corrigee.zip
+node --test backend\tests\relativeValuation.test.js backend\tests\relativeValuationPage.test.js backend\tests\relativeDiscovery.test.js
+git add frontend/relative-valuation* frontend/data/relative-variant-map.json backend/buildRelativeDiscovery.js backend/tests/relativeValuation* backend/tests/relativeDiscovery.test.js INSTALLATION-VALORISATION-RELATIVE.md
 git diff --cached --stat
-git commit -m "Improve relative valuation chart and edition grouping V5"
+git commit -m "Correct relative valuation V6 discovery variants and prices"
 ```
 
-Si `git status --short` montre que `uploads/collection.xlsx` est modifié,
-le sauvegarder temporairement avant le rebase (ne pas stasher si le classeur
-n'est pas modifié) :
+Si le classeur Excel apparaît modifié dans le statut Git, le sauvegarder
+temporairement par :
 
 ```cmd
-git stash push -m "Sauvegarde Excel avant V5" -- uploads/collection.xlsx
+git stash push -m "Sauvegarde Excel avant V6" -- uploads/collection.xlsx
 ```
 
 Puis :
@@ -41,14 +32,71 @@ git pull --rebase origin main
 git push origin main
 ```
 
-Uniquement si un stash Excel a été créé et si le pull/push a réussi :
+Uniquement si un stash Excel a été créé, le restaurer après un push réussi
+(`git stash pop`). Arrêter dès une erreur ou un conflit, éviter le push forcé.
+Pas de Sync Excel, pas de patch d'intégration supplémentaire.
 
-```cmd
-git stash pop
-```
+## Correction des suggestions à 5 € (V6 corrigée)
 
-Arrêter en cas d'erreur ou de conflit. Ne pas utiliser `git add .` ou
-`git push --force`. Pas de nouveau patch à appliquer et pas de Sync Excel.
+- Le catalogue distingue les impressions ordinaires et les impressions
+  spéciales. Fire Ants (Urza's Saga #187) = 0,43 € dans l'export fourni ;
+  #187s = 68,62 € pour une autre impression spéciale. La carte standard
+  ne franchit donc pas le seuil.
+- Les variantes promotionnelles explicitement identifiées, cartes marquées,
+  numéros spéciaux non vérifiés, jetons, cartes digitales, impressions
+  exclusivement foil et entrées personnalisées non vérifiées sont exclues de
+  la découverte du catalogue. Les variantes ordinaires a/b/c/d et les 14
+  variantes † d'Arabian Nights (V.2 vérifiées) sont conservées.
+- La règle s'applique également aux anciens snapshots de découverte déjà
+  publiés, même sans catégorie explicite, et au nouvel export quotidien.
+  Le prix exact quotidien exige une concordance du nom, de l'identifiant et
+  du numéro d'impression. Un produit Cardmarket partagé par plusieurs
+  variantes distinctes d'une même édition ne déclenche plus de suggestion ;
+  le prix est indiqué comme manquant, sans inventer de valeur.
+- Vérification sur les exports fournis du 12 décembre : 480 suggestions avant,
+  471 après, soit 9 impressions spéciales en moins (dont Fire Ants, Drudge
+  Skeletons, Diabolic Servitude et Unworthy Dead). Aucune suppression de
+  carte réellement possédée/suivie ni de ses données de prix ou de stock.
+  Les prix ordinaires peuvent encore être indicatifs et les proxies FWB/IT
+  restent explicitement à vérifier. La correction ne valide pas chaque
+  cotation du catalogue contre une annonce NM/EX en direct.
+
+## Changements V6
+
+- La nouvelle table statique `frontend/data/relative-variant-map.json`
+  contient 545 associations : les 541 associations déjà présentes dans le
+  projet (`backend/edition-checklist-overrides.json`) et quatre associations
+  supplémentaires vérifiées pour Mishra's Factory Antiquities via le
+  catalogue CardPal (https://mycardpal.com/magic/set/antiquities).
+- V.1 = 80c, V.2 = 80a, V.3 = 80b, V.4 = 80d. Strip Mine :
+  V.1 = 82d, V.2 = 82b, V.3 = 82a, V.4 = 82c.
+- La découverte affiche le nom complet Cardmarket avec la version (V.x)
+  lorsqu'une correspondance unique est vérifiée. Le numéro Scryfall est
+  affiché en l'absence de correspondance. Aucun ordre alphabétique des
+  suffixes n'est utilisé pour deviner la version.
+- La détection des variantes déjà suivies utilise la version explicite dans
+  le nom ou le champ version, plutôt que l'identifiant Scryfall partagé
+  par plusieurs variantes. Les huit variantes de Mishra's Factory et de
+  Strip Mine d'Antiquities sont reconnues comme déjà suivies dans l'export
+  transmis ; la liste réelle suit toujours les données de l'API.
+- Le préremplissage Administration utilise le nom exact avec (V.x) pour
+  une variante vérifiée et non suivie. Si plusieurs correspondances sont
+  possibles, la variante reste à vérifier manuellement sans préremplissage
+  ambigu. On peut rechercher une carte avec ou sans version.
+- Le comparateur de réimpressions indique les versions vérifiées et ne
+  duplique pas les variantes suivies sous leur identité Scryfall.
+- L'export de découverte quotidien embarque également les associations
+  actuelles du projet, pour récupérer les futures corrections de la
+  table d'origine. Le snapshot statique prend le relais lorsque l'export
+  quotidien est indisponible. Les associations n'affectent pas le prix,
+  la détection du seuil ni les stocks. Aucune carte n'est ajoutée ou supprimée.
+
+Les versions spéciales hors périmètre ne déclenchent plus de suggestion. Les associations
+existantes n'ont pas toutes été revérifiées individuellement sur Cardmarket.
+La watchlist ancienne associait plusieurs versions de Mishra's Factory et
+Strip Mine au même identifiant de marché. La V6 corrige uniquement leur
+identification dans la découverte et le comparateur, pas leurs estimations
+de prix historiques.
 
 ## Nouveautés V5
 
@@ -144,11 +192,11 @@ Le comparateur affiche le prix estimé le plus bas parmi ceux suffisamment
   En cas de variante, le numéro du catalogue reste affiché pour vérifier la
   version Cardmarket avant de l'ajouter. Aucun prix ni stock n'est écrit.
 
-## Vérifications V5
+## Vérifications V6
 
-54 tests Node.js sur 54 réussis : 33 tests des modules de valorisation et de
-découverte, 21 tests d'origine. Tests des limites de prix, de la recherche,
-du regroupement des langues, du remplacement automatique par une autre
-langue suivie du même grade et des diagnostics d'exclusion. Vérification du
-rendu par DOM simulé ; pas de navigateur réel local (binaire Chromium absent).
-Validation finale sur les stocks Turso réels à effectuer par l'utilisateur.
+60 tests automatisés réussis (39 tests des modules, 21 tests d'origine).
+Validation avec le catalogue et la watchlist fournis, et tests de
+correspondance des variantes, d'identifiants réutilisés, d'association
+contradictoire, de recherche et de préremplissage en DOM simulé.
+Pas de validation des données Turso actuelles ni de rendu en navigateur
+réel dans cet environnement.

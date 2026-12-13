@@ -236,8 +236,8 @@ test("discovery includes untracked printings only, includes Italian proxies and 
 
 test("ambiguous art variants are not treated as confidently untracked or given guessed version numbers",()=>{
   const checklist={generatedAt:date,editions:[{name:"Alliances",cards:[
-    {name:"Carrier Pigeons",key:"1",scryfallId:"1",indicativePriceEur:6},
-    {name:"Carrier Pigeons",key:"2",scryfallId:"2",indicativePriceEur:7}]}]};
+    {name:"Carrier Pigeons",collectorNumber:"1a",key:"1",scryfallId:"1",indicativePriceEur:6},
+    {name:"Carrier Pigeons",collectorNumber:"1b",key:"2",scryfallId:"2",indicativePriceEur:7}]}]};
   const input={checklist,watchlist:[direct("Carrier Pigeons (V.2)",1,2,"Alliances")],today,generatedAt:date};
   assert.ok(M.catalogueIndex(input).every(r=>r.status==="ambiguous"&&r.variantCount===2));
 });
@@ -271,4 +271,63 @@ test("auto price falls back only to another followed language of same edition/gr
   const explicit=M.prepare(raw,{today,language:"French"});
   assert.equal(explicit.rows.length,0);
   assert.equal(explicit.diagnostics.find(r=>r.name==="Volcanic Island").reason,"missingPrice");
+});
+
+test("Cardmarket variant mapping is authoritative even when tracked versions reuse the same ID",()=>{
+  const variantMap=require("../../frontend/data/relative-variant-map.json");
+  const checklist={generatedAt:date,editions:[{name:"Antiquities",cards:["80a","80b","80c","80d"].map((n,i)=>({
+    name:"Mishra's Factory",collectorNumber:n,key:"Antiquities|"+n,scryfallId:n,indicativePriceEur:100+i*10}))}]};
+  const watched=[1,3].map(v=>({nomCarte:"Mishra's Factory (V."+v+")",edition:"Antiquities",langue:"English",scryfallId:"80a",cardmarketId:6938,owned:false,estimatedByCondition:{NM:100}}));
+  const input={checklist,variantMap,watchlist:watched,trackedCards:watched,generatedAt:date,today};
+  const indexed=M.catalogueIndex(input);
+  assert.deepEqual(indexed.map(r=>[r.verifiedVersion,r.status]),[["V.2","unfollowed"],["V.3","followed"],["V.1","followed"],["V.4","unfollowed"]]);
+  const discovery=M.discoveries(input);
+  assert.deepEqual(discovery.above.map(r=>r.trackName),["Mishra's Factory (V.4)","Mishra's Factory (V.2)"]);
+  assert.ok(discovery.above.every(r=>r.canPrefill));
+  const compare=M.comparePrintings(input,"Mishra's Factory","NM",{today,adjustedPoints:[]});
+  assert.equal(compare.length,4);
+  assert.equal(compare.find(r=>r.name.endsWith("(V.1)")).collectorNumber,"80c");
+  assert.equal(compare.find(r=>r.name.endsWith("(V.2)")).collectorNumber,"80a");
+});
+test("ambiguous or contradictory version maps never produce a guessed version/prefilled variant",()=>{
+  const checklist={generatedAt:date,editions:[{name:"Antiquities",cards:[
+    {name:"Strip Mine",collectorNumber:"82a",scryfallId:"a",key:"a",indicativePriceEur:10},
+    {name:"Strip Mine",collectorNumber:"82b",scryfallId:"b",key:"b",indicativePriceEur:20}]}]};
+  const variantMap={versionMatches:{"Antiquities|Strip Mine|V.1":"82a","Antiquities|Strip Mine|V.2":"82a"}};
+  const data={checklist,variantMap,watchlist:[],generatedAt:date,today};
+  const indexed=M.catalogueIndex(data);
+  assert.ok(indexed.every(r=>r.verifiedVersion===null&&r.status==="ambiguous"&&!r.canPrefill));
+  const mapped={...data,variantMap:{versionMatches:{"Antiquities|Strip Mine|V.3":"82a","Antiquities|Strip Mine|V.2":"82b"}}};
+  mapped.watchlist=[{nomCarte:"Strip Mine",edition:"Antiquities",langue:"English",scryfallId:"a",owned:true}];
+  assert.ok(M.catalogueIndex(mapped).every(r=>r.status==="ambiguous"&&!r.canPrefill));
+});
+
+test("ordinary Fire Ants remains below 5 and special variants never appear as discoveries, including old daily snapshots",()=>{
+  const standard={name:"Fire Ants",key:"normal",scryfallId:"normal",collectorNumber:"187",category:"normal",indicativePriceEur:.43};
+  const stamped={...standard,key:"stamped",scryfallId:"stamped",collectorNumber:"187s",category:"special",indicativePriceEur:68.62};
+  const checklist={generatedAt:date,editions:[
+    {name:"Urza's Saga",cards:[standard,stamped,{name:"Numeric special",key:"numeric",collectorNumber:"20",category:"special",indicativePriceEur:100},
+      {name:"Token",key:"token",collectorNumber:"21",category:"token",indicativePriceEur:100},
+      {name:"Unknown number",key:"unknown",indicativePriceEur:100},
+      {name:"Custom",key:"Urza's Saga|custom:test",collectorNumber:"22",indicativePriceEur:100}]},
+    {name:"Arabian Nights",cards:[{name:"Army of Allah",key:"army2",collectorNumber:"2†",category:"special",indicativePriceEur:27.34}]},
+    {name:"Antiquities",cards:[{name:"Mishra's Factory",key:"m",collectorNumber:"80c",category:"normal",indicativePriceEur:100}]}
+  ]};
+  const legacy=(c,edition)=>({key:c.key,nomCarte:c.name,edition,collectorNumber:c.collectorNumber,price:c.indicativePriceEur,priceDate:date,priceType:"indicative"});
+  const daily={generatedAt:date,rows:checklist.editions.flatMap(e=>e.cards.map(c=>legacy(c,e.name)))};
+  const input={checklist,watchlist:[],today,generatedAt:date};
+  for(const catalogue of [undefined,daily]){
+    const data={...input,catalogue};
+    assert.equal(M.catalogueRows(data).find(r=>r.nomCarte==="Fire Ants").price,.43);
+    assert.equal(M.catalogueRows(data).filter(r=>r.nomCarte==="Fire Ants").length,1);
+    assert.deepEqual(M.discoveries(data).above.map(r=>r.nomCarte),["Mishra's Factory","Army of Allah"]);
+    assert.deepEqual(M.comparePrintings(data,"Fire Ants","NM",{adjustedPoints:[]}).map(r=>r.price),[.43]);
+  }
+});
+test("shared Cardmarket product IDs within an edition cannot supply variant-specific discovery prices",()=>{
+  const rows=["80a","80b"].map(n=>({key:n,edition:"Antiquities",nomCarte:"Mishra's Factory",collectorNumber:n,price:500,priceType:"indicative",priceDate:date,productId:123,crossedAt:date}));
+  const result=M.discoveries({catalogue:{rows,generatedAt:date},today,watchlist:[]});
+  assert.equal(result.above.length,0);
+  assert.equal(result.missing.length,2);
+  assert.ok(result.missing.every(r=>r.price===null&&r.crossedAt===null));
 });
