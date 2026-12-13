@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Valorisation relative - MTG Portfolio</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="relative-valuation.css?v=2">
+<link rel="stylesheet" href="relative-valuation.css?v=3">
 </head>
 <body class="rv-page">
 <header class="mtg-hero-header">
@@ -26,7 +26,7 @@
 </nav>
 <main class="rv-wrap">
   <div class="rv-heading">
-    <div><h1>Valorisation relative</h1><p>Identifier les anomalies entre le prix et le stock d'une même édition.</p></div>
+    <div><h1>Valorisation relative</h1><p>Comparer les disponibilités à prix comparable, au sein d'une édition ou sur l'ensemble du marché suivi.</p></div>
     <span class="rv-readonly">Lecture seule · indépendant du prix estimé</span>
   </div>
   <section class="rv-panel rv-auth" aria-label="Connexion aux données">
@@ -38,7 +38,13 @@
     <p id="rv-status" role="status" aria-live="polite">Charge les stocks saisis dans Turso et les prix publiés du portefeuille.</p>
   </section>
   <section class="rv-panel rv-filters" aria-label="Filtres">
-    <label>Édition · langue <select id="rv-edition"><option value="">Chargement des données requis</option></select></label>
+    <label class="rv-wide">Modèle statistique <select id="rv-comparison">
+      <option value="adjusted" selected>Global ajusté par édition et langue</option>
+      <option value="raw">Global brut (non ajusté)</option>
+      <option value="intra">Par édition et langue</option>
+    </select></label>
+    <label class="rv-wide">Courbe de référence <select id="rv-edition"><option value="">Chargement des données requis</option></select></label>
+    <label class="rv-wide">Édition affichée <select id="rv-filter-edition"><option value="*">Toutes éditions</option></select></label>
     <label>Prix de comparaison <select id="rv-mode">
       <option value="NMEstimated" selected>NM · estimation existante</option>
       <option value="EXEstimated">EX · estimation existante</option>
@@ -54,6 +60,7 @@
     <div class="rv-options">
       <label><input id="rv-italian" type="checkbox"> Éditions italiennes</label>
       <label><input id="rv-owned" type="checkbox"> Ma collection uniquement (affichage)</label>
+      <label><input id="rv-weak" type="checkbox" checked> Inclure les estimations peu étayées</label>
     </div>
     <p id="rv-scope">Stock total de l'impression, toutes langues et tous états, sans foil. Alpha, Beta et Power 9 exclus.</p>
     <p id="rv-history-status" class="rv-history-status" role="status" hidden></p>
@@ -68,7 +75,7 @@
     <div class="rv-section-head"><div><h2>Prix et disponibilité</h2><p id="rv-fit-note">La courbe statistique apparaît lorsque les données comparables sont suffisantes.</p></div><label class="rv-inline"><input id="rv-log" type="checkbox" checked> Échelles logarithmiques</label></div>
     <div id="rv-chart" class="rv-chart" aria-label="Graphique de valorisation relative"><div class="rv-empty">Charge tes données pour afficher le nuage de points.</div></div>
     <div class="rv-legend">
-      <span><i class="rv-dot rv-under-bg"></i>Sous-cotation potentielle</span><span><i class="rv-dot rv-over-bg"></i>Surcotation potentielle</span><span><i class="rv-dot rv-normal-bg"></i>Dans la bande</span><span><i class="rv-dot rv-unknown-bg"></i>Non classée</span><span><i class="rv-line"></i>Référence et bande</span>
+      <span><i class="rv-dot rv-under-bg"></i>Sous-cotation potentielle</span><span><i class="rv-dot rv-over-bg"></i>Surcotation potentielle</span><span><i class="rv-dot rv-normal-bg"></i>Dans la bande</span><span><i class="rv-dot rv-unknown-bg"></i>Non classée</span><span><i class="rv-line"></i>Référence et bande</span><span><i class="rv-dot rv-stale-key"></i>Stock ancien ou prix peu étayé</span>
     </div>
     <div id="rv-detail" class="rv-detail" hidden></div>
   </section>
@@ -77,26 +84,29 @@
     <div class="rv-panel"><h2 class="rv-over">Surcotations potentielles</h2><div id="rv-over-list" class="rv-list"><p class="rv-muted">Aucune donnée chargée.</p></div></div>
   </section>
   <section class="rv-panel">
-    <div class="rv-section-head"><div><h2>Faible stock à prix comparable</h2><p>Comparaison directe : même édition et prix compris entre ⅔ et 1,5 fois celui de la carte. Au moins trois autres cartes.</p></div></div>
+    <div class="rv-section-head"><div><h2>Faible stock à prix comparable</h2><p><span id="rv-peer-note">Au moins trois autres cartes, de prix compris entre ⅔ et 1,5 fois celui de la carte.</span></p></div></div>
     <div id="rv-peer-list" class="rv-list"><p class="rv-muted">Aucune donnée chargée.</p></div>
   </section>
   <section class="rv-panel">
     <div class="rv-section-head"><div><h2>Toutes les cartes de la sélection</h2><p id="rv-coverage"></p></div><label>Rechercher <input id="rv-search" type="search" placeholder="Nom de carte"></label></div>
-    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte</th><th>Prix (€)</th><th>Stock total</th><th>Relevé stock</th><th>Référence (€)</th><th>Écart</th><th>Stock médian comparable</th><th>Signal</th></tr></thead><tbody id="rv-table"><tr><td colspan="8">Aucune donnée chargée.</td></tr></tbody></table></div>
+    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte</th><th>Prix source (€)</th><th>Stock total</th><th>Relevé stock</th><th>Référence (€ réels)</th><th>Facteur éd./langue</th><th>Écart</th><th>Stock médian comparable</th><th>Signal / qualité</th></tr></thead><tbody id="rv-table"><tr><td colspan="9">Aucune donnée chargée.</td></tr></tbody></table></div>
   </section>
   <details class="rv-panel rv-method"><summary>Méthode et limites</summary>
     <ul>
       <li>Un point = une carte possédée ou suivie, dans une édition d’Unlimited au bloc Urza, variante comprise si elle figure dans le nom. L’API des cartes suivies sert à vérifier le périmètre. Le dernier stock valide est utilisé, sans cumul par langue. Aucun stock absent n’est transformé en zéro.</li>
       <li>Le Trend est pris dans la watchlist publiée uniquement si le produit correspond à sa propre édition, sans référence de substitution (Revised pour FWB, par exemple). Aucun prix de substitution brut n'est utilisé.</li>
-      <li>En NM/EX, les estimations publiées sont lues sans recalcul. La langue automatique est celle du relevé lorsqu'elle est possédée/suivie ; sinon anglais, puis français, puis une autre langue suivie. Les courbes ne mélangent jamais les langues. Les estimations fondées sur une référence indirecte ou manuelle nécessitent une observation propre de même grade/langue dans les 365 jours précédents. Le stock reste global, pas un stock NM/EX.</li>
+      <li>En NM/EX, les estimations publiées sont lues sans recalcul. La langue automatique est celle du relevé lorsqu'elle est possédée/suivie ; sinon anglais, puis français, puis une autre langue suivie. Le mode intra-édition sépare les langues, et le mode global ajusté tient compte de leur effet. Les estimations publiées indirectes/manuelles sont utilisables sans observation récente, mais identifiées comme peu étayées si aucune preuve propre au grade/langue n’existe dans les 365 jours précédents. Le filtre permet de les exclure du modèle (également les scores prix inférieurs à 50 lorsqu’ils sont disponibles). Trend indirect brut jamais utilisé. Le stock reste global.</li>
       <li>Mode actuel : dernier stock (jusqu'à 365 jours) et export du prix datant de 14 jours maximum. Les offres observées actuelles peuvent dater de 180 jours au maximum. Le décalage prix/stock est affiché ; après 180 jours les signaux sont plus incertains. Mode à la date du relevé : dernier snapshot NM/EX ou offre de même grade/langue à cette date ou dans les 30 jours précédents, jamais après. Les cohortes historiques sont distinctes par semestre. Pas de prix historique inventé en cas d'absence.</li>
-      <li>Régression robuste de Theil–Sen de log(prix) sur log(stock), séparément par édition et langue du prix (et semestre en mode historique), sur l'ensemble des points éligibles de stock positif, y compris hors de la fourchette de prix affichée. Minimum 10 points, 5 stocks distincts, amplitude ≥ 2 et corrélation de rang ≤ −0,25. Les zones utilisent une dispersion robuste (MAD) et un écart multiplicatif minimum de 1,30. Trois autres stocks locaux (entre un tiers et trois fois le stock) sont nécessaires pour classer un point. Les stocks nuls sont montrés mais jamais classés. L'ancienneté du stock module la confiance actuelle, pas son nombre d'exemplaires.</li>
-      <li>L'écart mesure un positionnement par rapport à une référence descriptive, pas une valeur intrinsèque ni une prévision. Le stock médian des cartes de prix comparable est un signal distinct. Les filtres de prix, recherche et collection n'altèrent pas la courbe.</li>
+      <li>Trois modèles : intra-édition/langue (V2), global brut (toutes éditions/langues, diagnostic), global ajusté (par défaut). Les analyses historiques ne mélangent jamais les semestres.</li>
+      <li>Modèle global ajusté : pente log(prix)/log(stock) robuste estimée au sein des groupes édition/langue, puis médiane pondérée (poids plafonné à 40) des pentes. Les écarts de niveau (langue, édition, interaction) sont estimés par médianes de résidus et rapprochés de zéro pour les groupes peu documentés, avec poids n/(n+12), n/(n+8), n/(n+12). Les effets sont descriptifs, non causaux ; ils peuvent être confondus si une édition n'existe que dans une langue. Les points sont affichés sur une échelle de prix normalisés : prix source divisé par le facteur combiné. La référence en euros réels est la référence globale multipliée par ce facteur. Aucun prix du portefeuille n'est recalculé.</li>
+      <li>Modèle intra et brut : régression robuste Theil–Sen sur log(prix) et log(stock). Tous les points éligibles sont utilisés pour les médianes et rangs, y compris hors de la fourchette de prix d'affichage. Pour limiter les calculs, la pente repose au maximum sur 400 points répartis par stock (200 par groupe en mode ajusté). Minimum 10 points, 5 stocks distincts, amplitude ≥ 2 et corrélation de rang ≤ −0,25 (intra-groupes pour le modèle ajusté). Les groupes contributifs à la pente ajustée doivent avoir au moins 3 stocks distincts, amplitude ≥ 1,5 ; au moins 10 cartes contributives au total.</li>
+      <li>Bande robuste (MAD, multiplicateur minimum 1,30), au moins trois autres stocks locaux entre un tiers et trois fois le stock ; zéro stock affiché mais non classé. Les petits groupes sont signalés comme fragiles, pas traités comme une estimation certaine. Si la pente ajustée est insuffisante, aucune sous/sur-cotation globale ajustée n'est déduite. Les points restent au prix source.</li>
+      <li>L'écart mesure un positionnement par rapport à une référence descriptive, pas une valeur intrinsèque ni une prévision. Le stock médian est un signal distinct : comparaison intra-édition/langue en priorité, ou globale à prix normalisé lorsque la comparaison locale manque (mode ajusté), ou globale brute (mode brut). Les filtres d’affichage édition, prix, recherche et collection n’altèrent pas la courbe ; le filtre de qualité source, la langue, l’âge maximal et le mode de prix déterminent en revanche l’échantillon.</li>
       <li>Échantillon limité aux relevés saisis, généralement pour des cartes de plus de 5 €. Les volumes vendus, la demande et les tirages fiables ne sont pas disponibles dans les données du projet ; aucun score de demande ni prime de rareté arbitraire n'est appliqué. Une faible disponibilité n'est pas une preuve de sous-cotation.</li>
     </ul>
   </details>
 </main>
-<script src="relative-valuation-model.js?v=2"></script>
-<script src="relative-valuation.js?v=2"></script>
+<script src="relative-valuation-model.js?v=3"></script>
+<script src="relative-valuation.js?v=3"></script>
 </body>
 </html>

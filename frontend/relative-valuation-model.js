@@ -104,7 +104,7 @@
     const prices=new Set(candidates.map(c=>directTrend(c)));
     if(ids.size!==1||prices.size!==1)return null;
     const c=candidates[0];
-    return {price:directTrend(c),priceDate:dateOnly(generatedAt),priceLabel:"Trend Cardmarket (édition propre)",card:c,langue:"Toutes"};
+    return {price:directTrend(c),priceDate:dateOnly(generatedAt),priceLabel:"Trend Cardmarket (édition propre)",card:c,langue:"Toutes",quality:"direct"};
   }
   function chooseLanguage(rows,stock,requested) {
     if(requested!=="auto")return requested;
@@ -114,11 +114,9 @@
       langs.find(l=>langKey(l)==="english")||langs.find(l=>langKey(l)==="french")||
       langs.sort((a,b)=>langKey(a).localeCompare(langKey(b)))[0];
   }
-  function ownEstimateEvidence(c,obs,sharedIds) {
-    // Ordinary own-printing estimate can be used as published, even without
-    // a manual entry. For indirect/no-market anchors require a real observation
-    // of this exact grade/language, never the naked proxy.
-    return (directTrend(c)!==null&&!sharedIds.has(String(c.cardmarketId)))||Boolean(obs);
+  function estimateQuality(c,obs,sharedIds) {
+    if(directTrend(c)!==null&&!sharedIds.has(String(c.cardmarketId)))return "direct";
+    return obs?"indirect_observed":"indirect_unconfirmed";
   }
   function prepareHistorical(input,allCards) {
     // One index keyed by card ID/printing language, no re-pricing.
@@ -145,9 +143,9 @@
     if(!candidates.length)return null;
     const latest=candidates.reduce((d,h)=>h.date>d?h.date:d,"");
     const values=new Set(candidates.filter(h=>h.date===latest).map(h=>positive(h.estimatedByCondition[grade])));
-    if(values.size!==1||!matches.some(c=>ownEstimateEvidence(c,obs,sharedIds)))return null;
+    if(values.size!==1)return null;
     return {price:[...values][0],priceDate:dateOnly(latest),priceLabel:grade+" · estimation historique publiée",
-      card:first,langue:language,evidenceDate:obs?dateOnly(obs.observationDate):null};
+      card:first,langue:language,evidenceDate:obs?dateOnly(obs.observationDate):null,quality:"historical"};
   }
   function chooseGrade(rows,obsRows,stock,generatedAt,options,history,sharedIds) {
     const {today,mode,timing}=options;
@@ -166,20 +164,21 @@
     if(mode.endsWith("Observed")){
       if(!recentOffer)return null;
       return {price:positive(recentOffer.observedMinPrice),priceDate:dateOnly(recentOffer.observationDate),
-        priceLabel:grade+" · offre minimale observée",card:meta,langue:language,evidenceDate:dateOnly(recentOffer.observationDate)};
+        priceLabel:grade+" · offre minimale observée",card:meta,langue:language,evidenceDate:dateOnly(recentOffer.observationDate),quality:"observed"};
     }
     if(historical)return chooseHistorical(matches,grade,stock,history,language,evidence,sharedIds);
     if(!recent(generatedAt,today,14))return null;
-    const estimates=matches.filter(c=>positive(c.estimatedByCondition?.[grade])&&ownEstimateEvidence(c,evidence,sharedIds));
+    const estimates=matches.filter(c=>positive(c.estimatedByCondition?.[grade]));
     const values=new Set(estimates.map(c=>positive(c.estimatedByCondition[grade])));
     if(values.size!==1)return null;
     const c=estimates.find(isOwned)||estimates[0];
+    const quality=estimateQuality(c,evidence,sharedIds);
     return {price:[...values][0],priceDate:dateOnly(generatedAt),
-      priceLabel:grade+" · estimation publiée"+(!directTrend(c)?" (observation propre, référence indirecte ou manuelle)":""),
-      card:c,langue:language,evidenceDate:evidence?dateOnly(evidence.observationDate):null};
+      priceLabel:grade+" · estimation publiée"+(quality==="indirect_observed"?" (référence indirecte/manuelle, observation propre)":quality==="indirect_unconfirmed"?" (référence indirecte/manuelle, sans observation propre récente)":""),
+      card:c,langue:language,evidenceDate:evidence?dateOnly(evidence.observationDate):null,quality};
   }
   function prepare(input, overrides={}) {
-    const opts={today:parisToday(),maxAge:365,mode:"NMEstimated",language:"auto",timing:"current",includeItalian:false,...overrides};
+    const opts={today:parisToday(),maxAge:365,mode:"NMEstimated",language:"auto",timing:"current",includeItalian:false,includeWeak:true,...overrides};
     const {today,maxAge,mode,includeItalian,timing}=opts;
     const stocks=groupBy((input.stocks||[]).filter(validStock),stockKey);
     const allCards=trackedUniverse(input);
@@ -188,7 +187,7 @@
     const directById=groupBy(allCards.filter(c=>directTrend(c)),c=>String(c.cardmarketId));
     const sharedIds=new Set([...directById].filter(([,a])=>new Set(a.map(stockKey)).size>1).map(([id])=>id));
     const obs=groupBy((input.observations||[]).filter(o=>o.nomCarte&&o.edition),stockKey);
-    const rows=[], skipped={excluded:0,outsideUniverse:0,stale:0,missingPrice:0,conflict:0};
+    const rows=[], skipped={excluded:0,outsideUniverse:0,stale:0,missingPrice:0,conflict:0,weakExcluded:0};
     for(const [key,stockHistory] of stocks){
       const valid=stockHistory.filter(s=>age(s.observationDate,today)>=0).sort((a,b)=>b.observationDate.localeCompare(a.observationDate));
       if(!valid.length){skipped.stale++;continue;}
@@ -201,6 +200,9 @@
       const p=mode==="trend"?(timing==="current"?chooseTrend(matches,input.generatedAt,today,sharedIds):null):
         chooseGrade(matches,obs.get(key)||[],stock,input.generatedAt,opts,history,sharedIds);
       if(!p){skipped.missingPrice++;continue;}
+      const priceConfidence=timing==="current"&&mode.endsWith("Estimated")&&Number.isFinite(Number(p.card.pricingConfidence))&&p.card.pricingConfidence!==null&&p.card.pricingConfidence!==undefined?Number(p.card.pricingConfidence):null;
+      const weakPrice=p.quality==="indirect_unconfirmed"||(priceConfidence!==null&&priceConfidence<50);
+      if(!opts.includeWeak&&weakPrice){skipped.weakExcluded++;continue;}
       const previous=valid.find(s=>s.observationDate<stock.observationDate);
       const owned=matches.some(isOwned);
       const image=String(p.card.imageUrl||"");
@@ -210,66 +212,163 @@
       const semester=stock.observationDate.slice(0,4)+" S"+(Number(stock.observationDate.slice(5,7))<=6?1:2);
       const cohortKey=JSON.stringify([editionKey(stock.edition),mode==="trend"?"all":langKey(p.langue),timing==="atStock"?semester:"current"]);
       const cohortName=stock.edition+(mode==="trend"?"":" · "+p.langue)+(timing==="atStock"?" · "+semester:"");
-      rows.push({key,name:stock.nomCarte,edition:stock.edition,editionKey:editionKey(stock.edition),cohortKey,cohortName,
+      rows.push({key,name:stock.nomCarte,edition:stock.edition,editionKey:editionKey(stock.edition),cohortKey,cohortName,semester,
         stock:stock.availableCount,stockDate:stock.observationDate,stockAge,
         freshness:ageConfidence(stockAge),timing,priceGap:Math.abs(age(p.priceDate,stock.observationDate)),
         previousStock:previous?.availableCount??null,previousDate:previous?.observationDate??null,
         stockChange:previous&&previous.availableCount>0?(stock.availableCount/previous.availableCount-1)*100:null,
         price:p.price,priceDate:p.priceDate,priceLabel:p.priceLabel,evidenceDate:p.evidenceDate||null,
         langue:p.langue,stockLanguage:stock.langue,owned,
-        priceConfidence:timing==="current"&&Number.isFinite(Number(p.card.pricingConfidence))&&p.card.pricingConfidence!==null&&p.card.pricingConfidence!==undefined?Number(p.card.pricingConfidence):null,
+        priceConfidence,priceQuality:p.quality,weakPrice,
         imageUrl:/^https:\/\/cards\.scryfall\.io\//.test(image)?image:null});
     }
     return {rows,skipped,total:stocks.size,universe:new Set(allCards.filter(c=>!excluded(c,includeItalian)).map(stockKey)).size};
   }
-  function fit(rows) {
+  // Robust pairwise slopes; the deterministic cap bounds CPU/memory for the
+  // all-edition view. All observations still contribute to intercept, bands and ranks.
+  function robustSlope(sample,cap=400) {
+    let a=sample;
+    if(a.length>cap){
+      const sorted=[...a].sort((u,v)=>u.stock-v.stock||u.price-v.price||String(u.key).localeCompare(String(v.key)));
+      a=Array.from({length:cap},(_,i)=>sorted[Math.round(i*(sorted.length-1)/(cap-1))]);
+    }
+    const x=a.map(r=>Math.log(r.stock)),y=a.map(r=>Math.log(r.price)),slopes=[];
+    for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)if(x[i]!==x[j])slopes.push((y[j]-y[i])/(x[j]-x[i]));
+    return median(slopes);
+  }
+  function weightedMedian(items) {
+    if(!items.length)return null;
+    const sorted=[...items].sort((a,b)=>a.value-b.value), total=sorted.reduce((n,v)=>n+v.weight,0);
+    let sum=0;
+    for(const v of sorted){sum+=v.weight;if(sum>=total/2)return v.value;}
+    return sorted.at(-1).value;
+  }
+  function baseSample(rows) {
     const sample=rows.filter(r=>r.stock>0&&positive(r.price));
     const n=sample.length;
     if(n<MIN_SAMPLE)return {ok:false,n,reason:"Au moins "+MIN_SAMPLE+" cartes comparables avec stock positif sont nécessaires."};
-    const x=sample.map(r=>Math.log(r.stock)), y=sample.map(r=>Math.log(r.price));
-    const min=Math.min(...x),max=Math.max(...x);
+    const x=sample.map(r=>Math.log(r.stock)),min=Math.min(...x),max=Math.max(...x);
     if(new Set(x).size<5||max-min<Math.log(2))return {ok:false,n,reason:"Les stocks sont trop proches pour établir une courbe."};
-    const rho=correlation(rank(x),rank(y));
-    const slopes=[];
-    for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(x[i]!==x[j])slopes.push((y[j]-y[i])/(x[j]-x[i]));
-    const slope=median(slopes);
-    if(!(slope<0&&rho<=-0.25))return {ok:false,n,rho,reason:"Relation décroissante prix/stock insuffisante : pas de sous-cotation ni de surcotation déduite."};
-    const intercept=median(y.map((v,i)=>v-slope*x[i]));
-    const residuals=y.map((v,i)=>v-intercept-slope*x[i]);
+    return {ok:true,sample,n,x,min,max};
+  }
+  function makeCurve(base,slope,intercept,rho,residuals,extra={}) {
     const center=median(residuals),mad=median(residuals.map(v=>Math.abs(v-center)));
     const band=Math.max(Math.log(1.30),1.5*1.4826*mad);
     const predict=s=>s>0?Math.exp(intercept+slope*Math.log(s)):null;
-    return {ok:true,n,slope,intercept,rho,band,minStock:Math.exp(min),maxStock:Math.exp(max),predict};
+    return {ok:true,n:base.n,slope,intercept,rho,band,minStock:Math.exp(base.min),maxStock:Math.exp(base.max),predict,...extra};
   }
-  function peerCompare(card,rows) {
-    const peers=rows.filter(r=>r.key!==card.key&&r.stock>0&&r.price>=card.price/1.5&&r.price<=card.price*1.5);
+  function fit(rows) {
+    const b=baseSample(rows);
+    if(!b.ok)return b;
+    const y=b.sample.map(r=>Math.log(r.price)),rho=correlation(rank(b.x),rank(y));
+    const slope=robustSlope(b.sample);
+    if(!(slope<0&&rho<=-0.25))return {ok:false,n:b.n,rho,reason:"Relation décroissante prix/stock insuffisante : pas de sous-cotation ni de surcotation déduite."};
+    const intercept=median(y.map((v,i)=>v-slope*b.x[i]));
+    return makeCurve(b,slope,intercept,rho,y.map((v,i)=>v-intercept-slope*b.x[i]));
+  }
+  const editionOf=r=>r.editionKey||editionKey(r.edition);
+  const languageOf=r=>langKey(r.langue||"Toutes");
+  const subgroupOf=r=>JSON.stringify([editionOf(r),languageOf(r)]);
+  const periodOf=r=>r.timing==="atStock"?(r.semester||String(r.stockDate||"").slice(0,4)+" S"+(Number(String(r.stockDate||"").slice(5,7))<=6?1:2)):"current";
+  const shrink=(n,k)=>n/(n+k);
+  // Partial pooling: estimate a common slope from within edition/language
+  // variations (not from differences between high-/low-print-run editions).
+  // Robust residual offsets then account for language, edition, and remaining
+  // edition-language interaction, shrunk toward zero for small groups.
+  function fitAdjusted(rows) {
+    const b=baseSample(rows);
+    if(!b.ok)return b;
+    const bySub=groupBy(b.sample,subgroupOf),slopes=[],centerX=[],centerY=[];
+    let withinN=0;
+    for(const group of bySub.values()){
+      const x=group.map(r=>Math.log(r.stock)),y=group.map(r=>Math.log(r.price));
+      if(group.length<3||new Set(x).size<3||Math.max(...x)-Math.min(...x)<Math.log(1.5))continue;
+      const slope=robustSlope(group,200);
+      if(slope===null||!Number.isFinite(slope))continue;
+      const mx=median(x),my=median(y);
+      centerX.push(...x.map(v=>v-mx));centerY.push(...y.map(v=>v-my));
+      slopes.push({value:slope,weight:Math.min(group.length,40)});withinN+=group.length;
+    }
+    if(withinN<MIN_SAMPLE||!slopes.length)return {ok:false,n:b.n,withinN,reason:"Pas assez de variation au sein des éditions/langues pour établir une pente commune fiable."};
+    const slope=weightedMedian(slopes),rho=correlation(rank(centerX),rank(centerY));
+    if(!(slope<0&&rho<=-0.25))return {ok:false,n:b.n,withinN,rho,reason:"Pas de relation décroissante suffisante après contrôle des différences entre éditions/langues."};
+    const residual=r=>Math.log(r.price)-slope*Math.log(r.stock);
+    const initial=median(b.sample.map(residual));
+    const byLang=groupBy(b.sample,languageOf),byEdition=groupBy(b.sample,editionOf);
+    const languages=new Map(),editions=new Map(),interactions=new Map();
+    for(const [k,g] of byLang)languages.set(k,byLang.size>1?shrink(g.length,12)*median(g.map(r=>residual(r)-initial)):0);
+    for(const [k,g] of byEdition)editions.set(k,byEdition.size>1?shrink(g.length,8)*median(g.map(r=>residual(r)-initial-(languages.get(languageOf(r))||0))):0);
+    for(const [k,g] of bySub){
+      const mixed=new Set((byEdition.get(editionOf(g[0]))||[]).map(languageOf)).size>1;
+      interactions.set(k,mixed?shrink(g.length,12)*median(g.map(r=>residual(r)-initial-(languages.get(languageOf(r))||0)-(editions.get(editionOf(r))||0))):0);
+    }
+    const offset=r=>(languages.get(languageOf(r))||0)+(editions.get(editionOf(r))||0)+(interactions.get(subgroupOf(r))||0);
+    const intercept=median(b.sample.map(r=>residual(r)-offset(r)));
+    const residuals=b.sample.map(r=>residual(r)-offset(r)-intercept);
+    if(!Number.isFinite(intercept)||rows.some(r=>{const f=Math.exp(offset(r));return !Number.isFinite(f)||f<=0||!positive(r.price/f);}))
+      return {ok:false,n:b.n,withinN,rho,reason:"Ajustement numériquement instable : aucune référence calculée."};
+    return makeCurve(b,slope,intercept,rho,residuals,{
+      adjusted:true,withinN,editionCount:byEdition.size,languageCount:byLang.size,
+      editionN:r=>(byEdition.get(editionOf(r))||[]).length, cohortN:r=>(bySub.get(subgroupOf(r))||[]).length,
+      factor:r=>Math.exp(offset(r)),editionFactor:r=>Math.exp(editions.get(editionOf(r))||0)
+    });
+  }
+  function peerCompare(card,rows,accessor=r=>r.price) {
+    const p=accessor(card);
+    const peers=rows.filter(r=>r.key!==card.key&&r.stock>0&&accessor(r)>=p/1.5&&accessor(r)<=p*1.5);
     if(peers.length<3)return {peerCount:peers.length,peerStock:null,stockRatio:null};
     const stock=median(peers.map(r=>r.stock));
     return {peerCount:peers.length,peerStock:stock,stockRatio:card.stock/stock};
   }
-  // Restrict fitting and comparisons to one edition. Never pool languages for grade prices.
-  function analyze(rows) {
+  function classify(r,group,model,mode,localGroup,intra) {
+    const factor=mode==="adjusted"&&model.ok?model.factor(r):1;
+    const chartPrice=r.price/factor;
+    const local=group.filter(p=>p.key!==r.key&&p.stock>0&&r.stock>0&&p.stock>=r.stock/3&&p.stock<=r.stock*3).length;
+    const predicted=model.ok&&r.stock>0?model.predict(r.stock)*factor:null;
+    const stable=predicted!==null&&Number.isFinite(predicted)&&predicted>0&&local>=3;
+    const ratio=stable?r.price/predicted:null,deviation=ratio===null?null:(ratio-1)*100;
+    const signal=ratio===null?"unclassified":Math.log(ratio)<-model.band?"under":Math.log(ratio)>model.band?"over":"normal";
+    const editionN=mode==="adjusted"&&model.ok?model.editionN(r):group.filter(p=>editionOf(p)===editionOf(r)&&p.stock>0).length;
+    const cohortN=mode==="adjusted"&&model.ok?model.cohortN(r):localGroup.filter(p=>p.stock>0).length;
+    let peer=peerCompare(r,mode==="raw"?group:localGroup);
+    let peerScope=mode==="raw"?"Global brut":"Même édition/langue";
+    if(mode==="adjusted"&&peer.peerStock===null&&model.ok){
+      peer=peerCompare(r,group,p=>p.price/model.factor(p));peerScope="Global ajusté";
+    }
+    const confidence=signal==="unclassified"?"Non classée":
+      r.timing!=="atStock"&&r.stockAge>270?"Très incertaine · stock ancien":
+      r.timing!=="atStock"&&r.stockAge>180?"Faible · stock ancien":
+      r.weakPrice?"Faible · prix peu étayé":
+      mode==="adjusted"&&editionN<3?"Faible · édition très peu documentée":
+      mode==="adjusted"&&cohortN<6?"Exploratoire · groupe peu documenté":
+      (model.n>=25&&local>=8&&(r.stockAge<=90||r.timing==="atStock")&&model.rho<=-0.45?"Plus étayée":"Exploratoire");
+    return {...r,...peer,peerScope,local,chartPrice,adjustmentFactor:factor,editionFactor:mode==="adjusted"&&model.ok?model.editionFactor(r):null,
+      editionN,cohortN,comparisonMode:mode,reference:stable?predicted:null,deviation,signal,confidence,
+      intraSignal:intra?.signal||null,intraDeviation:intra?.deviation??null};
+  }
+  function analyzeIntra(rows) {
     const groups=groupBy(rows,r=>r.cohortKey||r.editionKey);
-    const editions=[];
+    const result=[];
     for(const [key,group] of groups){
       const model=fit(group);
-      const points=group.map(r=>{
-        const peer=peerCompare(r,group);
-        const local=group.filter(p=>p.key!==r.key&&p.stock>0&&r.stock>0&&p.stock>=r.stock/3&&p.stock<=r.stock*3).length;
-        const expected=model.ok&&r.stock>0?model.predict(r.stock):null;
-        const stable=expected!==null&&Number.isFinite(expected)&&expected>0&&local>=3;
-        const ratio=stable?r.price/expected:null;
-        const deviation=ratio===null?null:(ratio-1)*100;
-        const signal=ratio===null?"unclassified":Math.log(ratio)<-model.band?"under":Math.log(ratio)>model.band?"over":"normal";
-        const confidence=signal==="unclassified"?"Non classée":
-          r.timing!=="atStock"&&r.stockAge>270?"Très incertaine · stock ancien":
-          r.timing!=="atStock"&&r.stockAge>180?"Faible · stock ancien":
-          (model.n>=25&&local>=8&&(r.stockAge<=90||r.timing==="atStock")&&model.rho<=-0.45?"Plus étayée":"Exploratoire");
-        return {...r,...peer,local,reference:stable?expected:null,deviation,signal,confidence};
-      });
-      editions.push({key,name:group[0].cohortName||group[0].edition,model,points});
+      result.push({key,name:group[0].cohortName||group[0].edition,model,mode:"intra",
+        points:group.map(r=>classify(r,group,model,"intra",group,null))});
     }
-    return editions.sort((a,b)=>b.points.length-a.points.length||a.name.localeCompare(b.name));
+    return result;
   }
-  return {stockKey,editionKey,langKey,parisToday,prepare,fit,analyze,peerCompare,ageConfidence,MIN_SAMPLE};
+  function analyze(rows,mode="intra") {
+    const inside=analyzeIntra(rows);
+    if(mode==="intra")return inside.sort((a,b)=>b.points.length-a.points.length||a.name.localeCompare(b.name));
+    if(mode!=="raw"&&mode!=="adjusted")throw new Error("Mode de comparaison inconnu.");
+    const intraIndex=new Map(inside.flatMap(e=>e.points.map(p=>[p.key,p])));
+    const result=[];
+    for(const [period,group] of groupBy(rows,periodOf)){
+      const sub=groupBy(group,subgroupOf);
+      const model=mode==="adjusted"?fitAdjusted(group):fit(group);
+      result.push({key:JSON.stringify(["global",mode,period]),name:"Toutes éditions"+(period==="current"?" · actuel":" · "+period),
+        model,mode,points:group.map(r=>classify(r,group,model,mode,sub.get(subgroupOf(r))||[],intraIndex.get(r.key)))});
+    }
+    return result.sort((a,b)=>b.points.length-a.points.length||a.name.localeCompare(b.name));
+  }
+  return {stockKey,editionKey,langKey,parisToday,prepare,fit,fitAdjusted,analyze,peerCompare,ageConfidence,MIN_SAMPLE};
 });

@@ -30,7 +30,7 @@ test("default excludes Alpha, Beta, Power Nine and Italian editions, not other F
   const p=prepare(names.map(([n,e])=>stock(n,e)),names.map(([n,e],i)=>direct(n,i+1,10,e)));
   assert.deepEqual(p.rows.map(r=>r.name),["Animate Dead","Sol Ring"]);assert.equal(p.skipped.excluded,5);
 });
-test("exact language and grade, no proxy price, recent dated offer needed for existing estimates",()=>{
+test("exact language and grade, no bare proxy price, published indirect estimate flagged and optionally excluded",()=>{
   const s=stock("Serendib Efreet","FWB",30,"French");
   const c={...direct("Serendib Efreet",5,2,"FWB","French"),usesExternalReference:true,marketReferenceType:"same_card_different_printing_proxy",estimatedByCondition:{NM:40,EX:30}};
   const obs=[observed(s.nomCarte,"FWB","French","NM",45),observed(s.nomCarte,"FWB","French","NM",42),observed(s.nomCarte,"FWB","Italian","NM",12),observed(s.nomCarte,"FWB","French","EX",32)];
@@ -38,7 +38,12 @@ test("exact language and grade, no proxy price, recent dated offer needed for ex
   assert.equal(prepare([s],[c],obs,{mode:"EXObserved",language:"French"}).rows[0].price,32);
   assert.equal(prepare([s],[c],obs,{mode:"NMEstimated",language:"French"}).rows[0].price,40);
   assert.equal(prepare([s],[c],obs,{mode:"NMEstimated",language:"English"}).rows.length,0);
-  assert.equal(prepare([s],[c],obs.filter(o=>o.condition==="EX"),{mode:"NMEstimated",language:"French"}).rows.length,0);
+  const weak=prepare([s],[c],obs.filter(o=>o.condition==="EX"),{mode:"NMEstimated",language:"French"});
+  assert.equal(weak.rows[0].price,40);assert.equal(weak.rows[0].weakPrice,true);
+  assert.equal(weak.rows[0].priceQuality,"indirect_unconfirmed");
+  const strong=prepare([s],[c],obs.filter(o=>o.condition==="EX"),{mode:"NMEstimated",language:"French",includeWeak:false});
+  assert.equal(strong.rows.length,0);assert.equal(strong.skipped.weakExcluded,1);
+  assert.equal(prepare([s],[c],obs,{mode:"trend"}).rows.length,0);
 });
 test("stale, invalid and ambiguous stocks and prices are not silently interpolated",()=>{
   const values=[stock("Old","Legends",30,"English","2026-09-01"),stock("Conflict"),stock("Conflict","Legends",40),stock("Future","Legends",10,"English","2027-01-01"),stock("No date mate","Legends",10,"English","2026-10-15"),stock("Null","Legends",null),stock("Missing price")];
@@ -132,4 +137,53 @@ test("historical observation never taken from future and no historical trend fab
   const observations=[observed("Test","Legends","English","NM",123,"2026-09-05"),observed("Test","Legends","English","NM",400,"2026-09-11")];
   assert.equal(prepare([s],[c],observations,{mode:"NMObserved",timing:"atStock"}).rows[0].price,123);
   assert.equal(prepare([s],[c],observations,{mode:"trend",timing:"atStock"}).rows.length,0);
+});
+
+const gpoint=(name,stock,price,e,l="English",extra={})=>({key:name+e+l,name,edition:e,editionKey:e,
+  cohortKey:JSON.stringify([e,l,extra.semester||"current"]),cohortName:e+" · "+l,langue:l,stock,price,stockAge:50,timing:"current",...extra});
+test("adjusted model borrows a common within-edition slope for sparse editions, keeps price source and actual reference",()=>{
+  const a=Array.from({length:18},(_,i)=>gpoint("L"+i,20+5*i,20000/(20+5*i),"Legends"));
+  const b=Array.from({length:18},(_,i)=>gpoint("V"+i,30+5*i,4000/(30+5*i),"Visions"));
+  const c=[gpoint("R1",40,100,"Renaissance","French"),gpoint("R2",60,67,"Renaissance","French"),gpoint("R low",75,12,"Renaissance","French")];
+  const rows=[...a,...b,...c,gpoint("L low",55,40,"Legends")],before=JSON.stringify(rows);
+  const [global]=M.analyze(rows,"adjusted");
+  assert.equal(global.model.ok,true);assert.ok(Math.abs(global.model.slope+1)<1e-9);assert.equal(global.model.editionCount,3);
+  const l=global.points.find(p=>p.name==="L5"),v=global.points.find(p=>p.name==="V3"),r=global.points.find(p=>p.name==="R low");
+  assert.ok(l.adjustmentFactor>v.adjustmentFactor);assert.equal(l.price,20000/45);
+  assert.equal(l.chartPrice,l.price/l.adjustmentFactor);
+  assert.ok(Math.abs(l.reference-global.model.predict(l.stock)*l.adjustmentFactor)<1e-9);
+  assert.ok(Math.abs(l.deviation-(l.price/l.reference-1)*100)<1e-9);
+  assert.equal(r.signal,"under");assert.equal(r.intraSignal,"unclassified");
+  assert.equal(r.peerScope,"Global ajusté");assert.ok(r.confidence.includes("peu documenté"));
+  assert.equal(global.points.find(p=>p.name==="L low").intraSignal,"under");
+  assert.equal(JSON.stringify(rows),before);
+});
+test("adjustment does not force a negative relation caused just by between-edition differences",()=>{
+  const a=Array.from({length:12},(_,i)=>gpoint("L"+i,10+i,700+10*i,"Legends"));
+  const b=Array.from({length:12},(_,i)=>gpoint("V"+i,100+10*i,20+i,"Visions"));
+  const rows=[...a,...b];
+  assert.equal(M.analyze(rows,"raw")[0].model.ok,true);
+  const global=M.analyze(rows,"adjusted")[0];
+  assert.equal(global.model.ok,false);assert.ok(global.points.every(p=>p.signal==="unclassified"&&p.chartPrice===p.price));
+});
+test("global modes preserve semesters, stock zero never classified, singleton edition confidence limited",()=>{
+  const a=Array.from({length:18},(_,i)=>gpoint("A"+i,20+5*i,4000/(20+5*i),"Legends","English",{timing:"atStock",semester:"2026 S1"}));
+  const other=gpoint("C",40,10,"Chronicles","French",{timing:"atStock",semester:"2026 S1"});
+  a.push(other,gpoint("Z",0,300,"Legends","English",{timing:"atStock",semester:"2026 S1"}));
+  const s2=Array.from({length:14},(_,i)=>gpoint("B"+i,30+5*i,2000/(30+5*i),"Visions","English",{timing:"atStock",semester:"2026 S2"}));
+  const groups=M.analyze([...a,...s2],"adjusted");
+  assert.equal(groups.length,2);
+  const first=groups.find(g=>g.name.endsWith("S1"));
+  assert.equal(first.model.n,19);assert.equal(first.points.find(p=>p.name==="Z").signal,"unclassified");
+  const singleton=first.points.find(p=>p.name==="C");
+  assert.equal(singleton.editionN,1);assert.match(singleton.confidence,/très peu documentée/);
+  assert.equal(M.analyze([...a,...s2],"raw").length,2);
+});
+test("includeWeak filter does not substitute prices, preserves model confidence and excludes weak estimates only when selected",()=>{
+  const c={...direct("Uncertain",1,30),pricingConfidence:30};
+  const s=stock("Uncertain");
+  const p=prepare([s],[c],[],{mode:"NMEstimated"});
+  assert.equal(p.rows[0].price,60);assert.equal(p.rows[0].priceConfidence,30);assert.equal(p.rows[0].weakPrice,true);
+  assert.equal(prepare([s],[c],[],{mode:"NMEstimated",includeWeak:false}).rows.length,0);
+  assert.equal(prepare([s],[c],[],{mode:"trend",includeWeak:false}).rows[0].price,30);
 });

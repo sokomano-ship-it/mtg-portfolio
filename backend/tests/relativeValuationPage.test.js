@@ -3,7 +3,7 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 const M=require("../../frontend/relative-valuation-model");
 const frontend=path.resolve(__dirname,"../../frontend");
 const date=M.parisToday();
-function setup(authError=false){
+function setup(authError=false,multi=false){
   const html=fs.readFileSync(path.join(frontend,"relative-valuation.html"),"utf8");
   const script=fs.readFileSync(path.join(frontend,"relative-valuation.js"),"utf8");
   class El {
@@ -19,11 +19,16 @@ function setup(authError=false){
   const nodes=new Map([...html.matchAll(/id="(rv-[^"]+)"/g)].map(m=>[m[1],new El("element")]));
   const element=id=>{assert.ok(nodes.has(id),"Missing element "+id);return nodes.get(id);};
   const f=id=>element("rv-"+id);
-  Object.assign(f("mode"),{value:"NMEstimated"});f("language").value="auto";f("timing").value="current";f("age").value="365";f("min").value="5";f("max").value="500";f("log").checked=true;
+  Object.assign(f("mode"),{value:"NMEstimated"});f("language").value="auto";f("timing").value="current";f("age").value="365";f("min").value="5";f("max").value="500";f("log").checked=true;f("comparison").value="adjusted";f("filter-edition").value="*";f("weak").checked=true;
   const examples=Array.from({length:21},(_,i)=>["Sample "+i,20+i*5,12000/(20+i*5)]).concat([["Under",55,65],["Over",80,450],["Zero",0,180]]);
-  const stocks=examples.map(([nomCarte,availableCount])=>({nomCarte,edition:"Legends",langue:"English",availableCount,observationDate:date}));
-  const watchlistCards=examples.map(([nomCarte,s,price],i)=>({nomCarte,edition:"Legends",langue:"English",id:i+1,cardmarketId:i+1,trendPrice:price,marketReferenceType:"same_printing_market",referenceName:nomCarte,referenceEdition:"Legends",estimatedByCondition:{NM:price,EX:price*.8},observationDaysCount:1,owned:i%2===0}));
-  const observations=examples.map(([nomCarte,s,observedMinPrice])=>({nomCarte,edition:"Legends",langue:"English",condition:"NM",observationDate:date,observedMinPrice}));
+  if(multi){
+    for(let i=0;i<15;i++)examples.push(["Visions "+i,30+i*5,4000/(30+i*5)]);
+    examples.push(["Chronicles 1",40,70],["Chronicles 2",90,18],["Chronicles 3",80,50]);
+  }
+  const editionOf=n=>n.startsWith("Visions")?"Visions":n.startsWith("Chronicles")?"Chronicles":"Legends";
+  const stocks=examples.map(([nomCarte,availableCount])=>({nomCarte,edition:editionOf(nomCarte),langue:"English",availableCount,observationDate:date}));
+  const watchlistCards=examples.map(([nomCarte,s,price],i)=>({nomCarte,edition:editionOf(nomCarte),langue:"English",id:i+1,cardmarketId:i+1,trendPrice:price,marketReferenceType:"same_printing_market",referenceName:nomCarte,referenceEdition:editionOf(nomCarte),estimatedByCondition:{NM:price,EX:price*.8},observationDaysCount:1,owned:i%2===0}));
+  const observations=examples.map(([nomCarte,s,observedMinPrice])=>({nomCarte,edition:editionOf(nomCarte),langue:"English",condition:"NM",observationDate:date,observedMinPrice}));
   const requests=[];
   const ctx=vm.createContext({window:{RelativeValuation:M},document:{getElementById:element,createElement:tag=>new El(tag),createElementNS:(ns,tag)=>new El(tag)},
     location:{href:"https://sokomano-ship-it.github.io/mtg-portfolio2/relative-valuation.html"},
@@ -48,7 +53,7 @@ test("page loads only GET, renders actual computed points, filters, rank and car
   assert.equal(p.requests.length,3);
   assert.equal(p.requests.filter(([u])=>u.includes("stock=1")).length,1);
   assert.equal(p.requests.find(([u])=>u.endsWith("watchlist.json"))[1].headers,undefined);
-  assert.equal(f("edition").value,JSON.stringify(["legends","english","current"]));
+  assert.equal(f("edition").value,JSON.stringify(["global","adjusted","current"]));
   assert.equal(f("under").textContent,"1");assert.equal(f("over").textContent,"1");
   const circles=f("chart").all("circle");assert.equal(circles.length,23);
   assert.ok(f("chart").all("path").length>4);
@@ -58,7 +63,7 @@ test("page loads only GET, renders actual computed points, filters, rank and car
   f("mode").value="NMObserved";await f("mode").events.change();assert.equal(f("language").disabled,false);
   assert.equal(f("chart").all("circle").length,23);
   f("language").value="French";await f("language").events.change();assert.equal(f("total").textContent,"0");
-  f("mode").value="trend";await f("mode").events.change();f("edition").value="*";f("edition").events.change();
+  f("mode").value="trend";await f("mode").events.change();f("comparison").value="intra";await f("comparison").events.change();f("edition").value="*";f("edition").events.change();
   assert.equal(f("chart").all("circle").length,0);assert.equal(f("under-list").all("button").length,1);
   assert.equal(p.requests.length,3);
   f("owned").checked=true;f("owned").events.change();assert.ok(Number(f("total").textContent)<23);
@@ -81,10 +86,33 @@ test("historical only loads on request, NM/EX snapshots remain separate and no P
   f("timing").value="atStock";await f("timing").events.change();
   assert.equal(p.requests.length,5);
   assert.match(f("history-status").textContent,/Historique chargé/);
-  assert.equal(f("edition").value,JSON.stringify(["legends","english",date.substring(0,4)+" S"+(Number(date.substring(5,7))<=6?1:2)]));
+  assert.equal(f("edition").value,JSON.stringify(["global","adjusted",date.substring(0,4)+" S"+(Number(date.substring(5,7))<=6?1:2)]));
   assert.equal(f("under").textContent,"1");
   f("mode").value="EXEstimated";await f("mode").events.change();
   assert.equal(p.requests.length,5);
   assert.ok(f("chart").all("circle").length>0);
   f("mode").value="trend";await f("mode").events.change();assert.equal(f("timing").value,"current");assert.equal(f("timing").disabled,true);
+});
+
+test("global adjusted view allows filtering a sparse edition without refitting; raw and intra modes retain separate charts",async()=>{
+  const p=setup(false,true);await p.load();const f=p.f;
+  assert.equal(f("edition").value,JSON.stringify(["global","adjusted","current"]));
+  assert.match(f("fit-note").textContent,/3 éditions/);
+  const reference=f("fit-note").textContent;
+  f("filter-edition").value="chronicles";f("filter-edition").events.change();
+  assert.equal(f("total").textContent,"3");
+  assert.equal(f("chart").all("circle").length,3);
+  assert.equal(f("fit-note").textContent,reference);
+  const names=f("chart").all("circle").map(c=>c.attrs["aria-label"]);
+  assert.ok(names.every(n=>n.startsWith("Chronicles")));
+  f("chart").all("circle")[0].events.click();
+  assert.ok(f("detail").all("p").some(p=>p.textContent.includes("facteur combiné")));
+  f("comparison").value="raw";await f("comparison").events.change();
+  assert.match(f("fit-note").textContent,/non ajusté/);
+  assert.equal(f("total").textContent,"3");
+  f("comparison").value="intra";await f("comparison").events.change();
+  assert.equal(f("filter-edition").disabled,true);
+  f("edition").value=JSON.stringify(["chronicles","english","current"]);f("edition").events.change();
+  assert.match(f("fit-note").textContent,/Au moins 10/);
+  assert.equal(p.requests.length,3);
 });
