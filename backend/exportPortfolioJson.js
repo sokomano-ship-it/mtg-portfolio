@@ -5,6 +5,7 @@ const turso = require("./turso");
 const db = require("./database");
 const { calculateEtatPrice } = require("./conditionPricing");
 const { buildNmOpportunities } = require("./opportunityScoring");
+const { protectItalianExport } = require("./pricingEngine/italianPricingState");
 
 const outputDir = path.join(__dirname, "..", "frontend", "data");
 const MODEL_START_DATE = "2026-09-13";
@@ -1265,6 +1266,7 @@ function mergePricingSimulation(
     card,
     simulation
 ) {
+    simulation = protectItalianExport(card, simulation);
 
     const condition =
         String(

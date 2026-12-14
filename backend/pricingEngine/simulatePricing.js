@@ -6,6 +6,8 @@ const turso = require("../turso");
 const MODELS_PATH = path.join(__dirname, "..", "data", "pricingModels.json");
 const OUTPUT_PATH = path.join(__dirname, "..", "data", "pricingSimulation.json");
 const { estimateCardByGrade } = require("./gradeEstimator");
+const { italianParent, trainItalianModel, estimateItalianCard } = require("./italianPricing");
+const { readItalianState, italianModelKey } = require("./italianPricingState");
 const REFERENCE_CATALOG_PATH = path.join(
   __dirname,
   "..",
@@ -70,6 +72,15 @@ function marketAnchorPrice(card) {
     Number(card.lowPrice || 0) ||
     0
   );
+}
+
+let italianObservationsCache = null, italianStateCache = null;
+function readItalianObservations() {
+  if (!italianObservationsCache) {
+    const file=path.join(__dirname,"..","data","marketObservations.json");
+    italianObservationsCache=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,"utf8")):[];
+  }
+  return italianObservationsCache;
 }
 
 function getCards() {
@@ -850,6 +861,19 @@ async function main() {
 
   const results = cards.map(card => {
     const model = models[cardKey(card)];
+    if (italianParent(card) && model?.modelType !== "manual_only") {
+      // Never enter the legacy fallback (anchorPrice || trendPrice) for IT
+      // cards, even if training was skipped or an old model is on disk.
+      italianStateCache ??= readItalianState();
+      const ownModel = italianStateCache[italianModelKey(card)] ||
+        (model?.modelType === "italian_observation_proxy" ? model
+          : trainItalianModel(card,{observations:readItalianObservations()}));
+      return {
+        sourceType:card.sourceType||"collection",simulationKey:cardKey(card),owned:card.owned!==false,
+        id:card.id,nomCarte:card.nomCarte,edition:card.edition,langue:card.langue,etat:card.etat,version:card.version||null,
+        ...estimateItalianCard(card,ownModel)
+      };
+    }
     const marketReference =
   referenceCatalog.get(Number(card.id)) || null;
     const estimated = estimateCard(

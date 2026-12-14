@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const db = require("../database");
+const { italianReferenceRule } = require("../pricingEngine/italianPricing");
 
 const REFERENCE_CARDS_PATH = path.join(__dirname, "..", "data", "referenceCards.json");
 const OUTPUT_PATH = path.join(__dirname, "..", "data", "referenceCatalog.json");
@@ -102,6 +103,9 @@ function findReferenceRule(card, referenceCards) {
     return explicitRule;
   }
 
+
+  const italianRule = italianReferenceRule(card);
+  if (italianRule) return italianRule;
 
   /*
    * 2. Règle générale FWB.

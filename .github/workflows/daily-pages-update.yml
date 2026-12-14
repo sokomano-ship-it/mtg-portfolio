@@ -93,6 +93,7 @@ jobs:
           git config user.email "github-actions@github.com"
 
           git add frontend/data/cards.json
+          if [ -f backend/data/italianPricingState.json ]; then git add backend/data/italianPricingState.json; fi
           git add frontend/data/watchlist.json
           if [ -f frontend/data/relative-discovery.json ]; then git add frontend/data/relative-discovery.json; fi
           git add frontend/data/opportunities.json

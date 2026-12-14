@@ -2,6 +2,8 @@ const fs = require("fs");
 const path = require("path");
 const db = require("../database");
 const turso = require("../turso");
+const { italianParent, trainItalianModel, isExactReference } = require("./italianPricing");
+const { readItalianState, writeItalianState } = require("./italianPricingState");
 
 const OBS_PATH = path.join(__dirname, "..", "data", "marketObservations.json");
 const REFERENCE_CATALOG_PATH = path.join(__dirname, "..", "data", "referenceCatalog.json");
@@ -1290,6 +1292,7 @@ console.log(
    */
   const previousModels =
     readJson(OUTPUT_PATH, {});
+  const previousItalianState = readItalianState();
 
   const observations =
     readJson(OBS_PATH, []);
@@ -1313,6 +1316,16 @@ console.log(
   );
 
   const models = {};
+
+  function trainItalian(card, previousModel) {
+    const parent = italianParent(card);
+    const references = [...cards, ...trackedCards].filter(row => isExactReference(card,row));
+    // English reference history only; existing map keys include name, set
+    // and language. Never use the Italian card's stored Cardmarket history.
+    const identity = {nomCarte:card.nomCarte || card.nomBase,edition:parent,langue:"English",version:card.version||null};
+    const history = (historicalAnchorsByCard.get(cardKey(identity)) || []).map(row=>({...row,...identity}));
+    return trainItalianModel(card,{observations,references,history,previousModel:previousItalianState[cardKey(card)]||previousModel,today:currentDateKey()});
+  }
 
   cards.forEach(card => {
   const key = cardKey(card);
@@ -1352,6 +1365,13 @@ console.log(
     return;
   }
 
+  // Manual rules retain their priority. All other Italian cards get the
+  // dedicated observation-level model even without an explicit catalog rule.
+  if (italianParent(card)) {
+    models[key] = trainItalian(card,previousModel);
+    return;
+  }
+
   if (catalogEntry?.model === "edition_ratio") {
     models[key] = trainEditionRatioModel(
       card,
@@ -1373,6 +1393,14 @@ console.log(
     previousModel
   );
 });
+
+// Followed Italian cards not yet owned must receive the same protection.
+for (const card of trackedCards) {
+  const key=cardKey(card);
+  if (italianParent(card) && !models[key]) {
+    models[key]=trainItalian(card,previousModels[key]||null);
+  }
+}
 
 models.__globalConditionModel =
   trainGlobalConditionModel(
@@ -1422,6 +1450,7 @@ console.log(
   `Ratios conservés depuis le modèle précédent : ${previousRatiosCount}`
 );
   fs.writeFileSync(OUTPUT_PATH, JSON.stringify(models, null, 2));
+  writeItalianState(models);
 
   console.log(`Modèles générés : ${OUTPUT_PATH}`);
   console.log(`Cartes modélisées : ${Object.keys(models).length}`);

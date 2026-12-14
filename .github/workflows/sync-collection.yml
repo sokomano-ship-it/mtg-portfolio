@@ -73,6 +73,7 @@ jobs:
 
           git add frontend/data
           git add backend/data/pricingModels.json
+          if [ -f backend/data/italianPricingState.json ]; then git add backend/data/italianPricingState.json; fi
           git add backend/data/pricingSimulation.json
           git add backend/data/referenceCatalog.json
           git add backend/data/missingReferences.json
