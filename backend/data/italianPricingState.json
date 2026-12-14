@@ -1,0 +1,492 @@
+{
+  "version": 1,
+  "models": {
+    "vaevictis asmadi|legends italian|italian": {
+      "modelType": "italian_observation_proxy",
+      "referenceIdentity": "[\"vaevictis asmadi\",\"legends\",\"\"]",
+      "referenceFound": false,
+      "lastVerifiedReference": {
+        "date": "2026-12-13",
+        "anchor": 31.72
+      },
+      "calibrationAnchors": {
+        "2026-10-02": {
+          "date": "2026-10-02",
+          "anchor": 29
+        },
+        "2026-09-08": {
+          "date": "2026-09-08",
+          "anchor": 30.3
+        },
+        "2026-07-01": {
+          "date": "2026-07-01",
+          "anchor": 28.97
+        }
+      },
+      "referenceMarketAnchorPrice": 31.72,
+      "expectedReference": {
+        "nomCarte": "Vaevictis Asmadi",
+        "edition": "Legends",
+        "langue": "English",
+        "version": null
+      },
+      "observationDaysCount": 3,
+      "observationRowsCount": 18,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 3.602,
+          "observedMinPrice": 2.99,
+          "projectedPrice": 3.8994,
+          "observationCount": 3,
+          "historicalRatioCount": 3,
+          "lastObservedPrice": 3.02,
+          "lastObservationDate": "2026-10-02"
+        },
+        "EX": {
+          "observedPrice": 3.009,
+          "observedMinPrice": 2.99,
+          "projectedPrice": 3.25,
+          "observationCount": 3,
+          "historicalRatioCount": 3,
+          "lastObservedPrice": 3.03,
+          "lastObservationDate": "2026-10-02"
+        },
+        "GD": {
+          "observedPrice": 2.635,
+          "observedMinPrice": 2.5,
+          "projectedPrice": 2.848,
+          "observationCount": 3,
+          "historicalRatioCount": 3,
+          "lastObservedPrice": 2.5,
+          "lastObservationDate": "2026-10-02"
+        },
+        "LP": {
+          "observedPrice": 2.925,
+          "observedMinPrice": 2.76,
+          "projectedPrice": 3.1582,
+          "observationCount": 3,
+          "historicalRatioCount": 3,
+          "lastObservedPrice": 3,
+          "lastObservationDate": "2026-10-02"
+        },
+        "PL": {
+          "observedPrice": 2,
+          "observedMinPrice": 2,
+          "projectedPrice": 2.1601,
+          "observationCount": 3,
+          "historicalRatioCount": 3,
+          "lastObservedPrice": 2,
+          "lastObservationDate": "2026-10-02"
+        },
+        "PO": {
+          "observedPrice": 2.48,
+          "observedMinPrice": 2.48,
+          "projectedPrice": 2.6785,
+          "observationCount": 3,
+          "historicalRatioCount": 3,
+          "lastObservedPrice": 2.48,
+          "lastObservationDate": "2026-10-02"
+        }
+      }
+    },
+    "chain lightning|legends italian|italian": {
+      "modelType": "italian_observation_proxy",
+      "referenceIdentity": "[\"chain lightning\",\"legends\",\"\"]",
+      "referenceFound": true,
+      "lastVerifiedReference": {
+        "date": "2026-12-14",
+        "anchor": 8.79
+      },
+      "calibrationAnchors": {
+        "2026-10-02": {
+          "date": "2026-10-02",
+          "anchor": 8.69
+        },
+        "2026-09-02": {
+          "date": "2026-09-02",
+          "anchor": 10.52
+        }
+      },
+      "referenceMarketAnchorPrice": 8.79,
+      "expectedReference": {
+        "nomCarte": "Chain Lightning",
+        "edition": "Legends",
+        "langue": "English",
+        "version": null
+      },
+      "observationDaysCount": 2,
+      "observationRowsCount": 12,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 2.9671,
+          "observedMinPrice": 2.95,
+          "projectedPrice": 2.7788,
+          "observationCount": 2,
+          "historicalRatioCount": 2,
+          "lastObservedPrice": 2.98,
+          "lastObservationDate": "2026-10-02"
+        },
+        "EX": {
+          "observedPrice": 2.3571,
+          "observedMinPrice": 1.5,
+          "projectedPrice": 2.2712,
+          "observationCount": 2,
+          "historicalRatioCount": 2,
+          "lastObservedPrice": 3,
+          "lastObservationDate": "2026-10-02"
+        },
+        "GD": {
+          "observedPrice": 2.0657,
+          "observedMinPrice": 1.5,
+          "projectedPrice": 1.9764,
+          "observationCount": 2,
+          "historicalRatioCount": 2,
+          "lastObservedPrice": 2.49,
+          "lastObservationDate": "2026-10-02"
+        },
+        "LP": {
+          "observedPrice": 1.7143,
+          "observedMinPrice": 1.5,
+          "projectedPrice": 1.5832,
+          "observationCount": 2,
+          "historicalRatioCount": 2,
+          "lastObservedPrice": 1.5,
+          "lastObservationDate": "2026-10-02"
+        },
+        "PL": {
+          "observedPrice": 2,
+          "observedMinPrice": 2,
+          "projectedPrice": 1.8722,
+          "observationCount": 2,
+          "historicalRatioCount": 2,
+          "lastObservedPrice": 2,
+          "lastObservationDate": "2026-10-02"
+        },
+        "PO": {
+          "observedPrice": 1.4257,
+          "observedMinPrice": 1.34,
+          "projectedPrice": 1.3411,
+          "observationCount": 2,
+          "historicalRatioCount": 2,
+          "lastObservedPrice": 1.49,
+          "lastObservationDate": "2026-10-02"
+        }
+      }
+    },
+    "beasts of bogardan|legends italian|italian": {
+      "modelType": "italian_observation_proxy",
+      "referenceIdentity": "[\"beasts of bogardan\",\"legends\",\"\"]",
+      "referenceFound": false,
+      "lastVerifiedReference": null,
+      "calibrationAnchors": {},
+      "referenceMarketAnchorPrice": null,
+      "expectedReference": {
+        "nomCarte": "Beasts of Bogardan",
+        "edition": "Legends",
+        "langue": "English",
+        "version": null
+      },
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 0.2,
+          "observedMinPrice": 0.2,
+          "projectedPrice": 0.2,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.2,
+          "lastObservationDate": "2026-11-12"
+        },
+        "EX": {
+          "observedPrice": 0.1,
+          "observedMinPrice": 0.1,
+          "projectedPrice": 0.1,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.1,
+          "lastObservationDate": "2026-11-12"
+        },
+        "GD": {
+          "observedPrice": 0.05,
+          "observedMinPrice": 0.05,
+          "projectedPrice": 0.05,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.05,
+          "lastObservationDate": "2026-11-12"
+        },
+        "LP": {
+          "observedPrice": 0.1,
+          "observedMinPrice": 0.1,
+          "projectedPrice": 0.1,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.1,
+          "lastObservationDate": "2026-11-12"
+        },
+        "PL": {
+          "observedPrice": 0.1,
+          "observedMinPrice": 0.1,
+          "projectedPrice": 0.1,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.1,
+          "lastObservationDate": "2026-11-12"
+        }
+      }
+    },
+    "scarwood goblins|the dark italian|italian": {
+      "modelType": "italian_observation_proxy",
+      "referenceIdentity": "[\"scarwood goblins\",\"the dark\",\"\"]",
+      "referenceFound": true,
+      "lastVerifiedReference": {
+        "date": "2026-12-14",
+        "anchor": 0.33
+      },
+      "calibrationAnchors": {
+        "2026-11-16": {
+          "date": "2026-11-16",
+          "anchor": 0.41
+        }
+      },
+      "referenceMarketAnchorPrice": 0.33,
+      "expectedReference": {
+        "nomCarte": "Scarwood Goblins",
+        "edition": "The Dark",
+        "langue": "English",
+        "version": null
+      },
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 0.03,
+          "observedMinPrice": 0.03,
+          "projectedPrice": 0.0241,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.03,
+          "lastObservationDate": "2026-11-16"
+        },
+        "EX": {
+          "observedPrice": 0.05,
+          "observedMinPrice": 0.05,
+          "projectedPrice": 0.0402,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.05,
+          "lastObservationDate": "2026-11-16"
+        },
+        "GD": {
+          "observedPrice": 0.02,
+          "observedMinPrice": 0.02,
+          "projectedPrice": 0.0161,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.02,
+          "lastObservationDate": "2026-11-16"
+        },
+        "LP": {
+          "observedPrice": 0.02,
+          "observedMinPrice": 0.02,
+          "projectedPrice": 0.0161,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.02,
+          "lastObservationDate": "2026-11-16"
+        },
+        "PL": {
+          "observedPrice": 0.02,
+          "observedMinPrice": 0.02,
+          "projectedPrice": 0.0161,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.02,
+          "lastObservationDate": "2026-11-16"
+        },
+        "PO": {
+          "observedPrice": 0.02,
+          "observedMinPrice": 0.02,
+          "projectedPrice": 0.0161,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.02,
+          "lastObservationDate": "2026-11-16"
+        }
+      }
+    },
+    "fire drake|the dark italian|italian": {
+      "modelType": "italian_observation_proxy",
+      "referenceIdentity": "[\"fire drake\",\"the dark\",\"\"]",
+      "referenceFound": false,
+      "lastVerifiedReference": null,
+      "calibrationAnchors": {},
+      "referenceMarketAnchorPrice": null,
+      "expectedReference": {
+        "nomCarte": "Fire Drake",
+        "edition": "The Dark",
+        "langue": "English",
+        "version": null
+      },
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 0.1,
+          "observedMinPrice": 0.1,
+          "projectedPrice": 0.1,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.1,
+          "lastObservationDate": "2026-11-12"
+        },
+        "EX": {
+          "observedPrice": 0.1,
+          "observedMinPrice": 0.1,
+          "projectedPrice": 0.1,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.1,
+          "lastObservationDate": "2026-11-12"
+        },
+        "GD": {
+          "observedPrice": 0.09,
+          "observedMinPrice": 0.09,
+          "projectedPrice": 0.09,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.09,
+          "lastObservationDate": "2026-11-12"
+        },
+        "LP": {
+          "observedPrice": 0.05,
+          "observedMinPrice": 0.05,
+          "projectedPrice": 0.05,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.05,
+          "lastObservationDate": "2026-11-12"
+        },
+        "PO": {
+          "observedPrice": 0.08,
+          "observedMinPrice": 0.08,
+          "projectedPrice": 0.08,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.08,
+          "lastObservationDate": "2026-11-12"
+        }
+      }
+    },
+    "carnivorous plant|the dark italian|italian": {
+      "modelType": "italian_observation_proxy",
+      "referenceIdentity": "[\"carnivorous plant\",\"the dark\",\"\"]",
+      "referenceFound": false,
+      "lastVerifiedReference": null,
+      "calibrationAnchors": {},
+      "referenceMarketAnchorPrice": null,
+      "expectedReference": {
+        "nomCarte": "Carnivorous Plant",
+        "edition": "The Dark",
+        "langue": "English",
+        "version": null
+      },
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 0.02,
+          "observedMinPrice": 0.02,
+          "projectedPrice": 0.02,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.02,
+          "lastObservationDate": "2026-11-18"
+        },
+        "EX": {
+          "observedPrice": 0.02,
+          "observedMinPrice": 0.02,
+          "projectedPrice": 0.02,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.02,
+          "lastObservationDate": "2026-11-18"
+        },
+        "GD": {
+          "observedPrice": 0.02,
+          "observedMinPrice": 0.02,
+          "projectedPrice": 0.02,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.02,
+          "lastObservationDate": "2026-11-18"
+        },
+        "LP": {
+          "observedPrice": 0.02,
+          "observedMinPrice": 0.02,
+          "projectedPrice": 0.02,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.02,
+          "lastObservationDate": "2026-11-18"
+        },
+        "PL": {
+          "observedPrice": 0.02,
+          "observedMinPrice": 0.02,
+          "projectedPrice": 0.02,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.02,
+          "lastObservationDate": "2026-11-18"
+        },
+        "PO": {
+          "observedPrice": 0.02,
+          "observedMinPrice": 0.02,
+          "projectedPrice": 0.02,
+          "observationCount": 1,
+          "historicalRatioCount": 0,
+          "lastObservedPrice": 0.02,
+          "lastObservationDate": "2026-11-18"
+        }
+      }
+    },
+    "demonic torment|legends italian|italian": {
+      "modelType": "italian_observation_proxy",
+      "referenceIdentity": "[\"demonic torment\",\"legends\",\"\"]",
+      "referenceFound": true,
+      "lastVerifiedReference": {
+        "date": "2026-12-14",
+        "anchor": 7.16
+      },
+      "calibrationAnchors": {},
+      "referenceMarketAnchorPrice": 7.16,
+      "expectedReference": {
+        "nomCarte": "Demonic Torment",
+        "edition": "Legends",
+        "langue": "English",
+        "version": null
+      },
+      "observationDaysCount": 0,
+      "observationRowsCount": 0,
+      "byCondition": {}
+    },
+    "gauntlets of chaos|legends italian|italian": {
+      "modelType": "italian_observation_proxy",
+      "referenceIdentity": "[\"gauntlets of chaos\",\"legends\",\"\"]",
+      "referenceFound": false,
+      "lastVerifiedReference": null,
+      "calibrationAnchors": {},
+      "referenceMarketAnchorPrice": null,
+      "expectedReference": {
+        "nomCarte": "Gauntlets of Chaos",
+        "edition": "Legends",
+        "langue": "English",
+        "version": null
+      },
+      "observationDaysCount": 0,
+      "observationRowsCount": 0,
+      "byCondition": {}
+    }
+  }
+}
