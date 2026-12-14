@@ -1,3 +1,5 @@
+const { exactPrice } = require("./variantIdentity");
+
 function normalize(value) {
   return String(value || "")
     .toLowerCase()
@@ -419,6 +421,9 @@ function findPriceForCard(card, indexes) {
   if (!card || !indexes) {
     return null;
   }
+
+  const variant = exactPrice(card, indexes.byProductId);
+  if (variant.handled) return variant.price;
 
   if (card.cardmarketId) {
     const directPrice = indexes.byProductId.get(

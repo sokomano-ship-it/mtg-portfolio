@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const axios = require("axios");
+const { exactPrice, trackedIdentity, describe } = require("./pricingEngine/variantIdentity");
 
 const TRACKED_PATH = path.join(__dirname, "data", "trackedMarketCards.json");
 
@@ -44,6 +45,15 @@ async function main() {
       return card;
     }
 
+    const variant = exactPrice(card, priceById);
+    if (variant.handled) {
+      if (!variant.price) {
+        console.warn("VARIANT SUIVIE NON IMPORTÉE : " + describe(card,variant.match) + " | " + (variant.match.reason || "prix absent du guide"));
+        missing++;
+        return card;
+      }
+      card = trackedIdentity(card,variant.match);
+    }
     const cardmarketId = Number(card.cardmarketId || card.idProduct || 0);
 
     if (!cardmarketId) {
@@ -79,7 +89,9 @@ async function main() {
   console.log(`Cartes manuelles ignorées : ${skipped}`);
 }
 
-main().catch(error => {
+if (require.main === module) main().catch(error => {
   console.error(error);
   process.exit(1);
 });
+
+module.exports = { main };

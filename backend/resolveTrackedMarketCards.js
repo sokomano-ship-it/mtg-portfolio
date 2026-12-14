@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const axios = require("axios");
+const { inspectVariant, trackedIdentity, identityChanged, describe } = require("./pricingEngine/variantIdentity");
 const {
   buildIndexes,
   findPriceForCard,
@@ -293,6 +294,19 @@ const mergedProducts = mergeProductsAndPrices(
       continue;
     }
 
+    const variant = inspectVariant(card);
+    if (variant.status === "unverified") {
+      console.warn("VARIANT NON VALIDÉE (suivi) : " + describe(card, variant) + " / " + variant.reason);
+      enriched.push({...card,resolveStatus:"variant_unverified"});
+      missing++;
+      continue;
+    }
+    if (variant.status === "verified") {
+      if(identityChanged(card,variant)) console.log("VARIANT SUIVIE CORRIGÉE : " + describe(card,variant) + " | CM " + (card.cardmarketId || "absent") + " -> " + variant.entry.cardmarketId);
+      enriched.push(trackedIdentity(card,variant));
+      resolved++;
+      continue;
+    }
     if (card.cardmarketId && card.scryfallId) {
       alreadyResolved += 1;
       enriched.push(card);
@@ -388,7 +402,9 @@ enriched.push({
   console.log(`Cartes non trouvÃ©es : ${missing}`);
 }
 
-main().catch(error => {
+if (require.main === module) main().catch(error => {
   console.error(error);
   process.exit(1);
 });
+
+module.exports = { main };

@@ -1,5 +1,35 @@
 const axios = require("axios");
 const db = require("./database");
+const { exactPrice, metadata, identityChanged, describe } = require("./pricingEngine/variantIdentity");
+
+function run(sql, params = []) {
+    return new Promise((resolve, reject) => db.run(sql, params, err => err ? reject(err) : resolve()));
+}
+
+async function saveVerifiedVariant(card, variant, price) {
+    const m = metadata(variant);
+    await run("BEGIN IMMEDIATE");
+    try {
+        if (identityChanged(card, variant)) {
+            // Keep original Scryfall prices when only a CM ID or image changed.
+            // When correcting the printing, use the verified printing snapshot.
+            const differentPrinting = card.scryfallId !== m.scryfallId;
+            await run("UPDATE cards SET scryfallId=?, imageUrl=?, cardmarketId=?, priceUsd=?, priceEur=? WHERE id=?",
+              [m.scryfallId,m.imageUrl,m.cardmarketId,
+               differentPrinting ? m.priceUsd : card.priceUsd,
+               differentPrinting ? m.priceEur : card.priceEur,card.id]);
+            console.log("VARIANT CORRIGÉE : " + describe(card, variant) +
+              " | CM " + (card.cardmarketId || "absent") + " -> " + m.cardmarketId +
+              " | Scryfall " + (card.scryfallId || "absent") + " -> " + m.scryfallId +
+              " | anciens relevés non réécrits");
+        }
+        await saveCardmarketPrice(card.id, price, PRICE_GUIDE_URL + "#idProduct=" + m.cardmarketId);
+        await run("COMMIT");
+    } catch (e) {
+        await run("ROLLBACK");
+        throw e;
+    }
+}
 const {
     buildIndexes,
     findPriceForCard,
@@ -180,6 +210,19 @@ for (const row of priceGuides) {
 
     for (const card of cards) {
         
+const verified = exactPrice(card, pricesByProductId);
+if (verified.handled) {
+    if (!verified.price) {
+        console.warn("VARIANT NON IMPORTÉE : " + describe(card, verified.match) +
+          " | " + (verified.match.reason || "prix absent du guide") +
+          " | aucun prix de substitution");
+        missing++;
+        continue;
+    }
+    await saveVerifiedVariant(card, verified.match, verified.price);
+    found++;
+    continue;
+}
 const fbbReference = getFbbLandReference(card);
 
 const price = fbbReference
@@ -229,7 +272,10 @@ if (fbbReference && !price) {
     db.close();
 }
 
-main().catch(error => {
+if (require.main === module) main().catch(error => {
     console.error("Erreur :", error.message);
     db.close();
+    process.exitCode = 1;
 });
+
+module.exports = { main };

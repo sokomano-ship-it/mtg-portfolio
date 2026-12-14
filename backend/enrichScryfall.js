@@ -1,5 +1,6 @@
 const axios = require("axios");
 const db = require("./database");
+const { inspectVariant, describe } = require("./pricingEngine/variantIdentity");
 
 const EDITION_TO_SCRYFALL_SET = {
     "Arabian Nights": "arn",
@@ -510,6 +511,30 @@ async function main() {
     let skipped = 0;
 
     for (const card of cards) {
+        const variant = inspectVariant(card);
+        if (variant.status === "unverified") {
+            console.warn("VARIANT NON VALIDÉE (enrichissement ignoré) : " + describe(card, variant) + " / " + variant.reason);
+            missing++;
+            continue;
+        }
+        if (variant.status === "verified") {
+            const p = variant.printing;
+            // Exact card by set/number/language, never the first named result.
+            const exact = await getExactScryfallBySetAndCollector(p.set, p.collectorNumber, p.lang, card.nomCarte);
+            if (!exact || exact.rateLimitOrError || exact.id !== p.id) {
+                console.warn("VARIANT : impression exacte indisponible, le correcteur quotidien utilisera le catalogue vérifié : " + describe(card, variant));
+                skipped++;
+                continue;
+            }
+            // Scryfall occasionally points to the wrong CM expansion
+            // (Revised Forest #305/#306). Do not copy that EUR fallback.
+            const verifiedExact = Number(exact.cardmarket_id) === variant.entry.cardmarketId
+                ? exact : {...exact,prices:{...exact.prices,eur:null}};
+            await updateCard(card.id, verifiedExact, variant.entry.cardmarketId);
+            console.log("VARIANT vérifiée : " + describe(card, variant) + " / CM " + variant.entry.cardmarketId);
+            found++;
+            continue;
+        }
         const displayedScryfallCard = await searchScryfall(card);
 
         if (displayedScryfallCard?.rateLimitOrError) {
