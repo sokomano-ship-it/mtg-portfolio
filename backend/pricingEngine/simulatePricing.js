@@ -8,6 +8,7 @@ const OUTPUT_PATH = path.join(__dirname, "..", "data", "pricingSimulation.json")
 const { estimateCardByGrade } = require("./gradeEstimator");
 const { italianParent, trainItalianModel, estimateItalianCard } = require("./italianPricing");
 const { readItalianState, italianModelKey } = require("./italianPricingState");
+const { key:variantModelKey, calibrationLabel } = require("./variantCalibration");
 const REFERENCE_CATALOG_PATH = path.join(
   __dirname,
   "..",
@@ -135,7 +136,9 @@ function readTrackedMarketCards() {
 
 function estimateCard(card, model, globalConditionModel = null) {
   const condition = card.etat || "NM";
-  const anchor = marketAnchorPrice(card);
+  const anchor = model?.variantCalibration
+    ? Number(model.marketAnchorPrice || 0)
+    : marketAnchorPrice(card);
 
   if (!model) {
     const ratio = FALLBACK_CONDITION_RATIOS[condition] || 1;
@@ -860,7 +863,8 @@ async function main() {
 
 
   const results = cards.map(card => {
-    const model = models[cardKey(card)];
+    const variantModel=models[variantModelKey(card)];
+    const model = variantModel?.variantCalibration?variantModel:models[cardKey(card)];
     if (italianParent(card) && model?.modelType !== "manual_only") {
       // Never enter the legacy fallback (anchorPrice || trendPrice) for IT
       // cards, even if training was skipped or an old model is on disk.
@@ -879,7 +883,7 @@ async function main() {
     const estimated = estimateCard(
     card,
     model,
-    models.__globalConditionModel
+    model?.variantCalibration?null:models.__globalConditionModel
 );
 
 const isManualOnly =
@@ -1032,7 +1036,9 @@ referenceVersion:
   null,
 
 referenceCardFound:
-  Boolean(marketReference?.referenceFound),
+  model?.variantCalibration
+    ? model.variantCalibration.mode !== "observation_only"
+    : Boolean(marketReference?.referenceFound),
 
       ...estimated,
 
@@ -1091,7 +1097,7 @@ averageObservationReliability:
         gradeEstimate.confidence,
 
     gradeModelSource:
-        gradeEstimate.source
+        model?.variantCalibration?[gradeEstimate.source,calibrationLabel(model.variantCalibration)].filter(Boolean).join(" · "):gradeEstimate.source
 
 };
   });

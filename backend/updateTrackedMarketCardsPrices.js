@@ -78,6 +78,7 @@ async function main() {
       avg1: number(price.avg1),
       avg7: number(price.avg7),
       avg30: number(price.avg30),
+      ...(variant.match?.status==="verified"?{verifiedPriceProductId:cardmarketId}:{}),
       priceUpdatedAt: new Date().toISOString()
     };
   });

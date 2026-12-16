@@ -9904,7 +9904,9 @@ function renderInvestmentModelCards(card) {
     }
 
     if (weightsContainer) {
+        const calibration = String(card.gradeModelSource || "").split(" · ").find(part => part.startsWith("Variante :"));
         weightsContainer.innerHTML =
+            (calibration ? `<p class="muted">${escapeHtml(calibration)}</p>` : "") +
             renderBayesianWeights(card.bayesianWeights);
     }
 
@@ -9950,19 +9952,21 @@ function renderBayesianWeights(weights) {
 
     const rows = [
         ["Carte", weights.card],
-        ["Édition", weights.edition],
-        ["Langue", weights.language],
+        ["Édition, prix comparable", weights.sameEditionValue ?? weights.edition],
+        ["Langue, prix comparable", weights.sameLanguageValue ?? weights.language],
+        ["Autres cartes de prix comparable", weights.valuePeer],
         ["Global", weights.global]
-    ];
+    ].filter(([,value])=>value!==null && value!==undefined && Number.isFinite(Number(value)));
 
     return rows.map(([label, value]) => {
-        const percent = Math.round(Number(value || 0) * 100);
+        const percent = Math.round(Number(value) * 1000) / 10;
+        const percentLabel = percent.toLocaleString("fr-FR",{maximumFractionDigits:1});
 
         return `
             <div class="drawer-weight-row">
                 <div class="drawer-weight-header">
                     <span>${label}</span>
-                    <strong>${percent} %</strong>
+                    <strong>${percentLabel} %</strong>
                 </div>
 
                 <div class="drawer-progress">

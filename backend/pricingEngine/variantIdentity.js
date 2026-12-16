@@ -78,7 +78,7 @@ function trackedIdentity(card, match) {
     resolvedCollectorNumber:p.collectorNumber};
   // Don't relabel a cached price from another product with the new identity.
   // The daily updater will populate the unmodified official quote.
-  if(changed) for(const f of ["trendPrice","lowPrice","avgPrice","avg1","avg7","avg30","priceUpdatedAt","priceEur","priceUsd"]) delete out[f];
+  if(changed) for(const f of ["trendPrice","lowPrice","avgPrice","avg1","avg7","avg30","priceUpdatedAt","verifiedPriceProductId","priceEur","priceUsd"]) delete out[f];
   return out;
 }
 function exactPrice(card, byId) {

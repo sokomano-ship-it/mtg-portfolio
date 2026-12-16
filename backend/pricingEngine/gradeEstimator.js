@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const { key:variantModelKey } = require("./variantCalibration");
 const {
     DEFAULT_GLOBAL_RATIOS,
     buildHierarchicalRatios,
@@ -64,7 +65,28 @@ function cardKey(card) {
     ].join("|");
 }
 
+// The trainer retains apostrophes in its keys. Use its exact key only
+// for the new variant calibration (Mishra's Factory, etc.); leave the
+// legacy lookup for ordinary cards and FWB/FBB/Italian models unchanged.
+const modelByCardCache=new WeakMap(), variantKeyCache=new WeakMap();
+function cachedVariantKey(card){
+    if(!variantKeyCache.has(card))variantKeyCache.set(card,variantModelKey(card));
+    return variantKeyCache.get(card);
+}
+function getPricingModel(card) {
+    if(modelByCardCache.has(card))return modelByCardCache.get(card);
+    const models=readPricingModels();
+    const variant=models[cachedVariantKey(card)];
+    const model=variant?.variantCalibration?variant:models[cardKey(card)];
+    modelByCardCache.set(card,model);
+    return model;
+}
+
 function sameCard(a, b) {
+    if(getPricingModel(a)?.variantCalibration){
+        const identity=cachedVariantKey(a);
+        return Boolean(identity && identity===cachedVariantKey(b));
+    }
     return normalize(a.nomCarte) === normalize(b.nomCarte)
         && normalize(a.edition) === normalize(b.edition)
         && normalize(a.langue) === normalize(b.langue);
@@ -1079,8 +1101,7 @@ function estimateMeanPriceFromMin(condition, observedMin) {
 }
 
 function getLearnedConditionRatios(card) {
-    const models = readPricingModels();
-    const model = models[cardKey(card)];
+    const model = getPricingModel(card);
 
     if (!model) {
         return null;
@@ -1156,11 +1177,7 @@ function getLearnedConditionRatios(card) {
 
 function getLearnedNmMarketRatio(card) {
 
-    const models =
-        readPricingModels();
-
-    const model =
-        models[cardKey(card)];
+    const model = getPricingModel(card);
 
     if (!model) {
         return null;
@@ -1492,9 +1509,7 @@ const globalEvidenceByCondition =
     );
 
     const pricingModel =
-    readPricingModels()[
-        cardKey(card)
-    ];
+    getPricingModel(card);
 
 const trainedNmMarketRatio =
     getLearnedNmMarketRatio(card);

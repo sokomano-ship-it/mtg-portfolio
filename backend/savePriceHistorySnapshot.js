@@ -3,6 +3,8 @@ const path = require("path");
 
 const db = require("./database");
 const turso = require("./turso");
+const { inspectVariant } = require("./pricingEngine/variantIdentity");
+const { verifiedCurrentQuote } = require("./pricingEngine/variantCalibration");
 
 const outputDir = path.join(
     __dirname,
@@ -302,6 +304,8 @@ async function main() {
                 c.version,
                 c.langue,
 
+                cp.date AS marketPriceDate,
+                cp.sourceUrl AS priceSourceUrl,
                 cp.trendPrice,
                 cp.avg1,
                 cp.avg7,
@@ -325,6 +329,16 @@ async function main() {
                 c.edition
         `);
 
+    // Owned and followed variants both need exact-product anchors on
+    // the actual quote date. They use the existing snapshot table, no schema
+    // change. Tracked nonvariants retain the existing export path.
+    const trackedPath=path.join(__dirname,"data","trackedMarketCards.json");
+    const tracked=fs.existsSync(trackedPath)?JSON.parse(fs.readFileSync(trackedPath,"utf8")):[];
+    for(const card of tracked){
+        const quote=verifiedCurrentQuote(card,{tracked:true});
+        if(quote?.date===date) rows.push({...card,marketPriceDate:quote.date,trackedVerifiedQuote:true});
+    }
+
     const existingHistory =
         loadExistingHistory();
 
@@ -346,11 +360,11 @@ async function main() {
 
     for (const row of rows) {
 
-        if (
-            Number(
-                row.trendPrice || 0
-            ) <= 0
-        ) {
+        const variant=inspectVariant(row);
+        if(["verified","unverified"].includes(variant.status)){
+            const quote=verifiedCurrentQuote(row,{tracked:row.trackedVerifiedQuote===true});
+            if(!quote||quote.date!==date)continue;
+        }else if(Number(row.trendPrice||0)<=0){
             continue;
         }
 
@@ -457,7 +471,7 @@ async function main() {
     db.close();
 }
 
-main().catch(error => {
+if (require.main === module) main().catch(error => {
 
     console.error("");
     console.error(
@@ -470,3 +484,5 @@ main().catch(error => {
 
     process.exit(1);
 });
+
+module.exports = { main };

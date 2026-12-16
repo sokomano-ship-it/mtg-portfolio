@@ -4,6 +4,9 @@ const db = require("../database");
 const turso = require("../turso");
 const { italianParent, trainItalianModel, isExactReference } = require("./italianPricing");
 const { readItalianState, writeItalianState } = require("./italianPricingState");
+const { inspectVariant } = require("./variantIdentity");
+const { key:variantModelKey, buildVariantAnchors, trainVariantCalibration, verifiedCurrentQuote } = require("./variantCalibration");
+const SNAPSHOT_PATH = path.join(__dirname, "..", "..", "frontend", "data", "price-history-snapshots.json");
 
 const OBS_PATH = path.join(__dirname, "..", "data", "marketObservations.json");
 const REFERENCE_CATALOG_PATH = path.join(__dirname, "..", "data", "referenceCatalog.json");
@@ -296,6 +299,8 @@ function getCards() {
       `
       SELECT
         c.*,
+        cp.sourceUrl AS priceSourceUrl,
+        cp.date AS marketPriceDate,
         cp.trendPrice,
         cp.avgPrice,
         cp.lowPrice,
@@ -340,6 +345,19 @@ function getHistoricalMarketPrices() {
       (err, rows) => err ? reject(err) : resolve(rows)
     );
   });
+}
+
+// Per-quote provenance written by the exact-product importer. Do not join
+// the present cards.cardmarketId onto old card_price_history rows.
+function getVerifiedVariantMarketPrices() {
+  return new Promise((resolve,reject) => db.all(`
+      SELECT c.nomCarte, c.edition, c.langue, c.version,
+        cp.date, cp.sourceUrl, cp.trendPrice, cp.avgPrice, cp.lowPrice,
+        cp.avg1, cp.avg7, cp.avg30
+      FROM cardmarket_prices cp JOIN cards c ON c.id=cp.cardId
+      WHERE cp.sourceUrl LIKE '%#idProduct=%'
+      ORDER BY cp.date, cp.id
+    `, [], (err,rows)=>err?reject(err):resolve(rows)));
 }
 
 async function getReferenceMarketHistoryFromTurso() {
@@ -1296,6 +1314,12 @@ console.log(
 
   const observations =
     readJson(OBS_PATH, []);
+  const variantAnchors = buildVariantAnchors({
+    snapshots:readJson(SNAPSHOT_PATH,[]),
+    directQuotes:await getVerifiedVariantMarketPrices(),
+    trackedCards,
+    today:currentDateKey()
+  });
 
   const referenceCatalog =
     readJson(REFERENCE_CATALOG_PATH, []);
@@ -1316,6 +1340,25 @@ console.log(
   );
 
   const models = {};
+
+  const variantObservations=new Map();
+  for(const obs of observations){
+    const k=variantModelKey(obs);
+    if(k){if(!variantObservations.has(k))variantObservations.set(k,[]);variantObservations.get(k).push(obs);}
+  }
+  function trainVariant(card, tracked=false) {
+    const k=variantModelKey(card);
+    const model = trainVariantCalibration(card,{
+      observations:variantObservations.get(k)||[],series:variantAnchors.get(k)||[],
+      currentQuote:verifiedCurrentQuote(card,{tracked}),weightedAverage,today:currentDateKey()
+    });
+    if(model?.modelType==="manual_only"){
+      // Reuse the pre-existing manual condition monotonicity rules. No
+      // market proxy, and no synthetic movement without a verified product.
+      model.byCondition=enforceMonotonicManualPrices(model.byCondition);
+    }
+    return model;
+  }
 
   function trainItalian(card, previousModel) {
     const parent = italianParent(card);
@@ -1385,6 +1428,16 @@ console.log(
     return;
   }
 
+  const variant = inspectVariant(card);
+  if (["verified","unverified"].includes(variant.status)) {
+    const next = trainVariant(card);
+    // Duplicate owned copies share a model. An unavailable quote on a
+    // duplicate must not displace a verified calibration from another copy.
+    const variantKey=variantModelKey(card)||key;
+    if (!models[variantKey]?.variantCalibration || models[variantKey].variantCalibration.mode==="observation_only" || next.variantCalibration.mode!=="observation_only") models[variantKey]=next;
+    return;
+  }
+
   models[key] = trainStandardModel(
     card,
     observations,
@@ -1399,6 +1452,8 @@ for (const card of trackedCards) {
   const key=cardKey(card);
   if (italianParent(card) && !models[key]) {
     models[key]=trainItalian(card,previousModels[key]||null);
+  } else if (!models[key] && !models[variantModelKey(card)] && ["verified","unverified"].includes(inspectVariant(card).status)) {
+    models[variantModelKey(card)||key]=trainVariant(card,true);
   }
 }
 
@@ -1449,6 +1504,9 @@ console.log(
 console.log(
   `Ratios conservés depuis le modèle précédent : ${previousRatiosCount}`
 );
+  const calibrated=Object.values(models).filter(model=>model?.variantCalibration);
+  const modes=Object.fromEntries(["historical","bootstrap","market_only","observation_only"].map(mode=>[mode,calibrated.filter(m=>m.variantCalibration.mode===mode).length]));
+  console.log("Calibration variantes (anciens ratios non réutilisés) :",JSON.stringify(modes));
   fs.writeFileSync(OUTPUT_PATH, JSON.stringify(models, null, 2));
   writeItalianState(models);
 
@@ -1458,7 +1516,9 @@ console.log(
   db.close();
 }
 
-main().catch(error => {
+if (require.main === module) main().catch(error => {
   console.error(error);
   db.close();
+  process.exitCode = 1;
 });
+module.exports = { main, trainStandardModel, trainGlobalConditionModel, buildHistoricalAnchorsByCard, weightedAverage };
