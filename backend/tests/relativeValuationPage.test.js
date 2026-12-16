@@ -3,7 +3,7 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 const M=require("../../frontend/relative-valuation-model");
 const frontend=path.resolve(__dirname,"../../frontend");
 const date=M.parisToday();
-function setup(authError=false,multi=false,special=false,variants=false){
+function setup(authError=false,multi=false,special=false,variants=false,evolution=false){
   const html=fs.readFileSync(path.join(frontend,"relative-valuation.html"),"utf8");
   const script=fs.readFileSync(path.join(frontend,"relative-valuation.js"),"utf8");
   class El {
@@ -35,6 +35,8 @@ function setup(authError=false,multi=false,special=false,variants=false){
   if(variants){
     for(const [id,vers] of [[801,1],[803,3]])watchlistCards.push({nomCarte:"Mishra's Factory (V."+vers+")",edition:"Antiquities",langue:"English",id,owned:false,scryfallId:"80a",estimatedByCondition:{NM:50}});
   }
+  const oldDate=new Date(Date.parse(date)-180*864e5).toISOString().slice(0,10);
+  if(evolution)stocks.push({...stocks[0],observationDate:oldDate,availableCount:40});
   const requests=[];
   const ctx=vm.createContext({window:{RelativeValuation:M},document:{getElementById:element,createElement:tag=>new El(tag),createElementNS:(ns,tag)=>new El(tag)},
     location:{href:"https://sokomano-ship-it.github.io/mtg-portfolio2/relative-valuation.html"},
@@ -46,7 +48,8 @@ function setup(authError=false,multi=false,special=false,variants=false){
       else if(String(url).endsWith("edition-checklist.json"))data={generatedAt:date,editions:[{name:"Legends",cards:[{key:"Legends|untracked",name:"New card",collectorNumber:"1",scryfallId:"new",indicativePriceEur:6}]},{name:"Revised",cards:[{key:"Revised|under",name:"Under",collectorNumber:"1",scryfallId:"under",indicativePriceEur:8}]},...(variants?[{name:"Antiquities",cards:["80a","80b","80c","80d"].map((n,i)=>({name:"Mishra's Factory",collectorNumber:n,scryfallId:n,key:"Antiquities|"+n,indicativePriceEur:100+i*10}))}]:[])]};
       else if(String(url).endsWith("relative-variant-map.json"))data=variants?{versionMatches:{"Antiquities|Mishra's Factory|V.1":"80c","Antiquities|Mishra's Factory|V.2":"80a","Antiquities|Mishra's Factory|V.3":"80b","Antiquities|Mishra's Factory|V.4":"80d"}}:{versionMatches:{}};
       else if(String(url).endsWith("relative-discovery.json"))return {ok:false,status:404};
-      else if(String(url).endsWith("estimated-price-history.json"))data=watchlistCards.map(c=>({cardId:c.id,date,estimatedByCondition:c.estimatedByCondition}));
+      else if(String(url).endsWith("estimated-price-history.json"))data=watchlistCards.map(c=>({cardId:c.id,date,estimatedByCondition:c.estimatedByCondition})).concat(evolution?[{cardId:1,date:oldDate,estimatedByCondition:{NM:300,EX:240}}]:[]);
+      else if(String(url).endsWith("price-history-snapshots.json"))data=evolution?[{...watchlistCards[0],date:oldDate,trendPrice:200},{...watchlistCards[0],date,trendPrice:500}]:[];
       else if(String(url).endsWith("tracked-price-history.json"))data=[];
       else if(authError)return {ok:false,status:401};
       else if(String(url).includes("stock=1"))data={ok:true,stocks};
@@ -135,7 +138,7 @@ test("new discovery and printing comparator keep catalogue prices separate from 
   assert.ok(link);
   f("print-name").value="Under";f("print-form").events.submit({preventDefault(){}});
   assert.match(f("print-note").textContent,/2 impression/);
-  assert.match(f("print-note").textContent,/Aucune meilleure édition/);
+  assert.match(f("print-note").textContent,/Aucun écart entre éditions/);
   assert.ok(f("print-table").all("small").some(el=>el.textContent.includes("NM estimé")));
   assert.ok(f("print-table").all("small").some(el=>el.textContent.includes("sans grade")));
   f("print-grade").value="EX";f("print-grade").events.change();
@@ -197,4 +200,33 @@ test("verified V.x variant is shown in discovery and Administration link, alread
   assert.match(f("print-note").textContent,/4 impression/);
   for(const v of [1,2,3,4])assert.ok(f("print-table").all("small").some(el=>el.textContent.includes("Mishra's Factory (V."+v+")")));
   assert.equal(p.requests.length,6);
+});
+
+test("V7 evolution lazily loads the archive, shows actual prices and two stocks and reuses history",async()=>{
+  const p=setup(false,false,false,false,true);await p.load();const f=p.f;
+  assert.equal(p.requests.length,6);
+  f("evo-search").value="Sample 0";f("evo-search").events.input();
+  assert.equal(f("evo-print").value,M.stockKey({nomCarte:"Sample 0",edition:"Legends"}));
+  f("evo-mode").value="NMEstimated";f("evo-gap").value="30";
+  await f("evo-form").events.submit({preventDefault(){}});
+  assert.equal(p.requests.length,8);assert.equal(f("evo-result").hidden,false);
+  assert.match(f("evo-status").textContent,/lecture seule/);
+  assert.match(f("evo-note").textContent,/2 dates de prix exploitables · 2 dates de stock/);
+  assert.equal(f("evo-chart").all("circle").length,4);
+  assert.match(f("evo-summary").all("small").map(n=>n.textContent).join(" "),/Prix ↑ · stock ↓/);
+  assert.equal(f("evo-table").all("tr").length,2);
+  assert.equal(f("evo-overview-table").all("button").length,1);
+  f("evo-mode").value="EXEstimated";f("evo-mode").events.change();
+  await f("evo-form").events.submit({preventDefault(){}});
+  assert.equal(p.requests.length,8);assert.match(f("evo-note").textContent,/EX estimé/);
+  f("evo-mode").value="trend";f("evo-mode").events.change();await f("evo-form").events.submit({preventDefault(){}});
+  assert.equal(p.requests.length,9);assert.match(f("evo-note").textContent,/produit Cardmarket 1/);
+  assert.equal(f("evo-chart").all("circle").length,4);
+  assert.ok(p.requests.every(([u,o])=>o.method==="GET"&&(!u.startsWith("data/")||o.headers===undefined)));
+});
+test("V7 relative terminology is descriptive without buy/sell signals",()=>{
+  const html=fs.readFileSync(path.join(frontend,"relative-valuation.html"),"utf8");
+  assert.match(html,/Prix faibles relativement au stock/);assert.match(html,/Prix élevés relativement au stock/);
+  assert.match(html,/Référence descriptive, pas un juste prix/);assert.doesNotMatch(html,/Sous-cotations potentielles|Surcotations potentielles/);
+  assert.ok(html.indexOf('id="rv-chart"')<html.indexOf('id="rv-evolution"'));assert.ok(html.indexOf('id="rv-evolution"')<html.indexOf('id="rv-under-list"'));
 });

@@ -4,8 +4,8 @@
   const eur=n=>n===null||!Number.isFinite(n)?"—":n.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
   const num=n=>n===null||!Number.isFinite(n)?"—":n.toLocaleString("fr-FR",{maximumFractionDigits:1});
   const pct=n=>n===null||!Number.isFinite(n)?"—":(n>0?"+":"")+n.toLocaleString("fr-FR",{maximumFractionDigits:1})+" %";
-  const labels={under:"Sous-cotation potentielle",over:"Surcotation potentielle",normal:"Dans la bande",unclassified:"Non classée"};
-  const colors={under:"#55cd95",over:"#f98084",normal:"#75a9e8",unclassified:"#8792a6"};
+  const labels={under:"Prix faible relativement au stock",over:"Prix élevé relativement au stock",normal:"Dans la bande",unclassified:"Non classée"};
+  const colors={under:"#41bdc0",over:"#ebb06a",normal:"#75a9e8",unclassified:"#8792a6"};
   const DEFAULT_API="https://mtg-portfolio-lac.vercel.app/api/market-data";
   let source=null, prepared=null, editions=[], selected=null, loaded=false, buildVersion=0;
   let discovery=null, discoveryPage=0, printCache=new Map();
@@ -28,6 +28,7 @@
     e?.preventDefault();
     if($("load").disabled)return;
     $("load").disabled=true;
+    resetEvolution();
     status("Lecture des relevés Turso et de la watchlist publiée…");
     try{
       const base=apiUrl(), stock=new URL(base); stock.searchParams.set("stock","1");
@@ -45,11 +46,13 @@
       printCache=new Map();discovery=M.discoveries(source);discoveryPage=0;
       fillCatalogueControls();
       loaded=true;selected=null;
+      initEvolution();
       await rebuild(true);
       renderDiscovery();renderPrintings();
       if(prepared)status(num(prepared.total)+" impressions relevées dans Turso · "+num(s.stocks.length)+" relevés de stock · export des prix : "+(String(w.generatedAt||"").slice(0,10)||"date inconnue")+". Données chargées en lecture seule.");
     }catch(err){
       ++buildVersion;source=null;prepared=null;editions=[];selected=null;loaded=false;historyStatus("");discovery=null;printCache.clear();renderDiscovery();renderPrintings();
+      resetEvolution();
       $("edition").replaceChildren(option("","Données indisponibles"));
       render();status("Erreur : "+err.message,true);
     }finally{$("load").disabled=false;}
@@ -57,10 +60,14 @@
   function historyStatus(message="",error=false){
     const node=$("history-status");node.hidden=!message;node.textContent=message;node.dataset.error=String(error);
   }
+  function historyFile(data,name){
+    if(!data.historyFiles)data.historyFiles=new Map();
+    if(!data.historyFiles.has(name))data.historyFiles.set(name,getJson("data/"+name).then(value=>{if(!Array.isArray(value))throw Error("Historique invalide : "+name);return value;}));
+    return data.historyFiles.get(name);
+  }
   async function ensureHistory(data){
     if(data.historyPromise)return data.historyPromise;
-    historyStatus("Lecture des historiques NM/EX publiés (uniquement pour le mode à la date du relevé)…");
-    data.historyPromise=Promise.allSettled([getJson("data/estimated-price-history.json"),getJson("data/tracked-price-history.json")]).then(results=>{
+    data.historyPromise=Promise.allSettled([historyFile(data,"estimated-price-history.json"),historyFile(data,"tracked-price-history.json")]).then(results=>{
       const [owned,tracked]=results;
       data.estimatedHistory=owned.status==="fulfilled"&&Array.isArray(owned.value)?owned.value:[];
       data.trackedHistory=tracked.status==="fulfilled"&&Array.isArray(tracked.value)?tracked.value:[];
@@ -79,6 +86,7 @@
     const opts={mode,language:$("language").value,timing:$("timing").value,maxAge:Number($("age").value),includeItalian:$("italian").checked,includeWeak:$("weak").checked};
     if(opts.timing==="atStock"&&mode.endsWith("Estimated")){
       prepared=null;editions=[];selected=null;render();
+      historyStatus("Lecture des historiques NM/EX publiés…");
       await ensureHistory(data);
       if(token!==buildVersion||data!==source)return;
       historyStatus(data.historyIncomplete?
@@ -207,7 +215,7 @@
         const curve=key=>path.map((p,i)=>(i?"L":"M")+p.x.toFixed(2)+" "+p[key].toFixed(2)).join(" ");
         const region=(upper,lower)=>path.map((p,i)=>(i?"L":"M")+p.x.toFixed(2)+" "+(upper==="top"?T:p[upper].toFixed(2))).join(" ")+" "+
           [...path].reverse().map(p=>"L"+p.x.toFixed(2)+" "+(lower==="bottom"?B:p[lower].toFixed(2))).join(" ")+" Z";
-        plot.append(svgElement("path",{d:region("top","upper"),fill:"#f98084","fill-opacity":".06"}),svgElement("path",{d:region("lower","bottom"),fill:"#55cd95","fill-opacity":".075"}),
+        plot.append(svgElement("path",{d:region("top","upper"),fill:"#ebb06a","fill-opacity":".06"}),svgElement("path",{d:region("lower","bottom"),fill:"#41bdc0","fill-opacity":".075"}),
           svgElement("path",{d:region("upper","lower"),fill:"#8eaae2","fill-opacity":".06"}));
         for(const k of ["upper","lower"])plot.append(svgElement("path",{d:curve(k),stroke:"#8194ab","stroke-opacity":".5","stroke-dasharray":"3 5",fill:"none"}));
         plot.append(svgElement("path",{d:curve("mid"),stroke:"#dce7f7","stroke-width":2,"stroke-dasharray":"7 5",fill:"none"}));
@@ -292,7 +300,7 @@
       if(kind==="peer"){
         rhs.append(elem("strong",num(p.stockRatio*100)+" % du stock médian","rv-under"),elem("small","Médiane "+num(p.peerStock)+" ex. · "+p.peerCount+" comparables · "+p.peerScope));
       }else{
-        rhs.append(elem("strong",pct(p.deviation),kind==="under"?"rv-under":"rv-over"),elem("small","Réf. "+eur(p.reference)+" · "+p.confidence));
+        rhs.append(elem("strong",pct(p.deviation),kind==="under"?"rv-under":"rv-over"),elem("small","Réf. statistique "+eur(p.reference)+" · "+p.confidence));
       }
       row.append(lhs,rhs);dest.append(row);
     }
@@ -309,7 +317,7 @@
     for(const p of rows){
       const tr=elem("tr"),name=elem("td");name.append(rankButton(p),elem("small",p.edition+" · "+p.langue+(p.owned?" · En collection":" · Suivie")));
       const signal=elem("td",labels[p.signal],p.signal==="under"?"rv-under":p.signal==="over"?"rv-over":"");signal.append(elem("small",p.confidence));
-      if(p.intraSignal&&p.intraSignal!=="unclassified")signal.append(elem("small",p.intraSignal===p.signal&&(p.signal==="under"||p.signal==="over")?"Confirmé en intra-édition (signal statistique)":"Intra-édition : "+labels[p.intraSignal]));
+      if(p.intraSignal&&p.intraSignal!=="unclassified")signal.append(elem("small",p.intraSignal===p.signal&&(p.signal==="under"||p.signal==="over")?"Même positionnement en intra-édition":"Intra-édition : "+labels[p.intraSignal]));
       if(p.weakPrice)signal.append(elem("small","Prix peu étayé"));
       tr.append(name,elem("td",eur(p.price)),elem("td",num(p.stock)),elem("td",p.stockDate+" ("+p.stockAge+" j)"),elem("td",eur(p.reference)),elem("td",p.editionFactor===null?"—":"×"+p.adjustmentFactor.toLocaleString("fr-FR",{maximumFractionDigits:3})),elem("td",pct(p.deviation)),
         elem("td",p.peerStock===null?"—":num(p.peerStock)+" ("+p.peerCount+" · "+p.peerScope+")"),signal,elem("td",pct(p.reprintDeviation??null),p.reprintSignal==="under"?"rv-under":p.reprintSignal==="over"?"rv-over":""));root.append(tr);
@@ -325,16 +333,18 @@
       elem("p","Stock total : "+num(p.stock)+" ex. · relevé du "+p.stockDate+" ("+p.stockAge+" j)"+
         (p.previousDate?" · précédent : "+num(p.previousStock)+" ex. le "+p.previousDate+(p.stockChange!==null?" ("+pct(p.stockChange)+")":""):" · aucun relevé précédent")),
       elem("p",p.timing==="current"?"Fraîcheur du stock : "+p.freshness.label+" · coefficient indicatif "+Math.round(p.freshness.factor*100)+" % (pas une probabilité).":"Analyse historique : ni le prix ni le stock ne sont présentés comme actuels."),
-      elem("p",labels[p.signal]+(p.reference!==null?" · référence : "+eur(p.reference)+" · écart : "+pct(p.deviation)+" · "+p.confidence:" · pas de référence suffisamment étayée"),p.signal==="under"?"rv-under":p.signal==="over"?"rv-over":""),
+      elem("p",labels[p.signal]+(p.reference!==null?" · référence statistique : "+eur(p.reference)+" · écart : "+pct(p.deviation)+" · "+p.confidence:" · pas de référence suffisamment étayée"),p.signal==="under"?"rv-under":p.signal==="over"?"rv-over":""),
       elem("p",p.peerStock===null?"Pas assez de cartes de prix comparable.":"Stock médian à prix comparable : "+num(p.peerStock)+" ex. ("+p.peerCount+" autres cartes ; ratio ×"+num(p.stockRatio)+" ; "+p.peerScope+")."));
     if(p.comparisonMode==="adjusted"&&p.editionFactor!==null)inner.append(elem("p","Prix normalisé (graphique) : "+eur(p.chartPrice)+" · facteur combiné édition/langue ×"+num(p.adjustmentFactor)+" · effet édition seul ×"+num(p.editionFactor)+" · "+p.editionN+" stocks positifs dans l’édition, "+p.cohortN+" dans l’édition/langue. La référence réelle et le prix source restent en euros non normalisés."));
     if(p.intraSignal)inner.append(elem("p","Comparaison intra-édition : "+labels[p.intraSignal]+(p.intraDeviation!==null?" ("+pct(p.intraDeviation)+")":"")));
     if(p.priceConfidence!==null)inner.append(elem("p","Confiance du moteur de prix existant : "+num(p.priceConfidence)+"/100 (distincte de la confiance statistique)."));
-    if(p.weakPrice)inner.append(elem("p","Prix peu étayé : signal à confirmer avant toute décision."));
+    if(p.weakPrice)inner.append(elem("p","Prix peu étayé : les preuves propres à ce prix sont limitées."));
     else if(p.priceQuality==="historical")inner.append(elem("p","Snapshot historique : qualité du modèle de prix à cette date non documentée ici."));
     if(p.reprintDeviation!==null&&p.reprintDeviation!==undefined)inner.append(elem("p","Même carte, autres éditions : "+eur(p.reprintReference)+" · écart "+pct(p.reprintDeviation)+" · "+p.reprintPeers+" autre(s) édition(s) · "+p.reprintQuality));
     const compare=elem("button","Comparer les éditions de cette carte","rv-text-button");compare.type="button";
     compare.addEventListener("click",()=>{$("print-name").value=p.name;renderPrintings();$("print-form").scrollIntoView();});inner.append(compare);
+    const evo=elem("button","Voir l’historique prix et stock","rv-text-button");evo.type="button";
+    evo.addEventListener("click",()=>openEvolution(M.evolutionKey({nomCarte:p.name,edition:p.edition}),p.langue));inner.append(evo);
     const link=elem("a","Ouvrir les observations de cette carte (puis charger)");const url=new URL("market-observations.html",location.href);
     url.searchParams.set("rvCard",p.name);url.searchParams.set("rvEdition",p.edition);url.searchParams.set("rvLanguage",p.langue==="Toutes"?p.stockLanguage:p.langue);
     link.href=url.href;inner.append(link);box.append(inner);
@@ -376,7 +386,7 @@
     root.replaceChildren();
     const favourable=rows.filter(r=>r.adjusted?.reprintSignal==="under"&&!r.adjusted.reprintQuality?.startsWith("Fragile")).sort((a,b)=>a.adjusted.reprintDeviation-b.adjusted.reprintDeviation)[0];
     const cheapest=rows.filter(r=>r.priceType==="estimated"&&r.price!==null&&!r.weak).sort((a,b)=>a.price-b.price)[0];
-    $("print-note").textContent=rows.length+" impression(s) · "+(favourable?"Écart relatif le plus favorable : "+favourable.edition+" ("+pct(favourable.adjusted.reprintDeviation)+", "+favourable.adjusted.reprintQuality+"). ":"Aucune meilleure édition suffisamment étayée par les stocks comparables. ")+(cheapest?"Prix "+grade+" estimé le plus bas parmi les estimations étayées : "+cheapest.edition+" ("+eur(cheapest.price)+"). ":"")+"Les prix indicatifs/proxy ne sont pas comparés comme des prix "+grade+".";
+    $("print-note").textContent=rows.length+" impression(s) · "+(favourable?"Écart relatif le plus faible : "+favourable.edition+" ("+pct(favourable.adjusted.reprintDeviation)+", "+favourable.adjusted.reprintQuality+"). ":"Aucun écart entre éditions suffisamment documenté par les stocks comparables. ")+(cheapest?"Prix "+grade+" estimé le plus bas parmi les estimations étayées : "+cheapest.edition+" ("+eur(cheapest.price)+"). ":"")+"Les prix indicatifs/proxy ne sont pas comparés comme des prix "+grade+".";
     for(const r of rows){
       const tr=elem("tr"),identity=elem("td",r.edition),price=elem("td",eur(r.price)),stock=elem("td",num(r.stock)),relative=elem("td",pct(r.adjusted?.reprintDeviation??null),r.adjusted?.reprintSignal==="under"?"rv-under":r.adjusted?.reprintSignal==="over"?"rv-over":""),quality=elem("td");
       identity.append(elem("small",r.name+(!r.verifiedVersion&&r.collectorNumber?" · #"+r.collectorNumber:"")+" · "+r.language));
@@ -387,6 +397,8 @@
       quality.append(elem("small",r.owned?"En collection":r.tracked?"Suivie":r.status==="ambiguous"?"Variante à vérifier":"Non suivie"));
       if(r.priceType==="estimated"&&r.weak)quality.append(elem("small","Prix peu étayé","rv-caution"));
       if(!r.tracked)quality.append(editionLink(r));
+      const key=M.evolutionKey({nomCarte:r.name,edition:r.edition});
+      if(evoEntries.some(e=>e.key===key)){const b=elem("button","Historique","rv-text-button");b.type="button";b.addEventListener("click",()=>openEvolution(key,r.language));quality.append(b);}
       tr.append(identity,price,stock,elem("td",pct(r.adjusted?.deviation??null)),relative,quality);root.append(tr);
     }
   }
@@ -415,6 +427,172 @@
       tr.append(identity,elem("td",eur(positivePrice(c.price))),elem("td",label+(c.priceDate?" · "+c.priceDate:""),c.priceType==="proxy"?"rv-caution":""),elem("td",mode==="missing"?"À vérifier":c.crossedAt?"Franchi le "+c.crossedAt:c.priceType==="proxy"?"À vérifier manuellement":"Au seuil · date de franchissement inconnue"),action);root.append(tr);
     }
   }
+  // Historical comparison is separate from the cross-sectional regression.
+  let evoEntries=[],evoToken=0,evoIndex=null,evoOverview=[],evoActiveGap=30,evoOverviewReady=false;
+  const evoModeLabel={NMEstimated:"NM estimé",EXEstimated:"EX estimé",NMObserved:"NM observé",EXObserved:"EX observé",trend:"Trend Cardmarket (sans grade ni langue)"};
+  function evoStatus(message,error=false){const n=$("evo-status");n.textContent=message;n.dataset.error=String(error);}
+  function clearEvoResult(){
+    ++evoToken;$("evo-load").disabled=false;$("evo-result").hidden=true;evoOverview=[];evoOverviewReady=false;
+    $("evo-summary").replaceChildren();$("evo-chart").replaceChildren();$("evo-table").replaceChildren();
+    renderEvoOverview();
+  }
+  function resetEvolution(){
+    clearEvoResult();evoEntries=[];evoIndex=null;
+    $("evo-print").replaceChildren(option("","Charge les données"));$("evo-print").value="";
+    $("evo-language").replaceChildren(option("auto","Auto (fixe pour la série)"));$("evo-language").value="auto";
+    $("evo-load").disabled=true;
+    evoStatus("Charge les données puis choisis une impression. Les historiques volumineux ne sont chargés qu'à la demande.");
+  }
+  function initEvolution(){
+    evoEntries=M.evolutionCatalogue(source);evoIndex=null;
+    $("evo-search").value="";fillEvoPrints();
+    $("evo-load").disabled=!evoEntries.length;
+    evoStatus(evoEntries.length+" impressions possédées ou suivies · "+evoEntries.filter(e=>e.stocks.length>=2).length+" avec au moins deux dates de stock. Choisis une impression.");
+  }
+  function fillEvoPrints(preferred){
+    const select=$("evo-print"),old=preferred||select.value,query=($("evo-search").value||"").trim().toLowerCase();
+    const matches=evoEntries.filter(e=>(e.name+" "+e.edition).toLowerCase().includes(query));
+    select.replaceChildren(option("","Choisir une impression ("+matches.length+")"));
+    for(const entry of matches)select.append(option(entry.key,entry.name+" — "+entry.edition+" · "+entry.stocks.length+" relevé(s)"));
+    select.value=matches.some(e=>e.key===old)?old:matches.length===1?matches[0].key:"";
+    fillEvoLanguages();
+  }
+  function fillEvoLanguages(preferred){
+    const select=$("evo-language"),old=preferred||select.value||"auto",entry=evoEntries.find(e=>e.key===$("evo-print").value);
+    select.replaceChildren(option("auto","Auto"+(entry?.preferredLanguage?" : "+entry.preferredLanguage:"")+" (fixe)"));
+    for(const lang of entry?.languages||[])select.append(option(lang,lang));
+    select.value=entry?.languages.includes(old)?old:"auto";
+    select.disabled=$("evo-mode").value==="trend";
+  }
+  async function getEvoIndex(data,mode){
+    // Reuse the already loaded archives if the graph's historical mode read them.
+    let incomplete=false;
+    if(mode.endsWith("Estimated")){await ensureHistory(data);incomplete=data.historyIncomplete;}
+    else if(mode==="trend"){
+      if(!data.trendPromise)data.trendPromise=Promise.allSettled([historyFile(data,"price-history-snapshots.json"),historyFile(data,"tracked-price-history.json")]).then(r=>{
+        data.trendHistory=r[0].status==="fulfilled"?r[0].value:[];
+        data.trackedHistory=r[1].status==="fulfilled"?r[1].value:[];
+        data.trendIncomplete=r.some(v=>v.status!=="fulfilled");
+      });
+      await data.trendPromise;incomplete=data.trendIncomplete;
+    }
+    const index=M.evolutionIndex(data,mode,M.parisToday(),evoEntries);return {index,incomplete};
+  }
+  function changeLabel(change,price=false){
+    if(!change)return "—";
+    const absolute=(change.absolute>0?"+":"")+(price?eur(change.absolute):num(change.absolute)+" ex.");
+    return absolute+(change.pct===null?" (variation % non définie)": " ("+pct(change.pct)+")");
+  }
+  const arrows={up:"↑",down:"↓",flat:"="};
+  function evoReading(interval){
+    if(!interval)return "Premier relevé";
+    if(interval.code==="incomplete")return interval.reason;
+    return "Prix "+arrows[interval.price.direction]+" · stock "+arrows[interval.stock.direction];
+  }
+  function renderEvoChart(result){
+    const root=$("evo-chart");root.replaceChildren();
+    const {series,dates}=result;
+    if(!series.length&&!dates.length){root.append(elem("p","Aucun prix historique ni relevé de stock disponible."));return;}
+    const validPrices=series.filter(p=>p.price!==null),validStocks=dates.filter(p=>p.stock!==null);
+    const all=[...series.map(p=>Date.parse(p.date)),...dates.map(p=>Date.parse(p.date))];
+    const start=Math.min(...all),end=Math.max(...all),DAY=86400000;
+    const min=start===end?start-DAY:start,max=start===end?end+DAY:end;
+    const W=Math.max(850,Math.round(root.clientWidth||1100)),H=390,L=100,R=W-28,P1=32,P2=172,S1=213,S2=344;
+    const x=date=>L+(R-L)*(Date.parse(date)-min)/(max-min);
+    const priceMax=Math.max(1,...validPrices.map(p=>p.price))*1.08,stockMax=Math.max(1,...validStocks.map(p=>p.stock))*1.08;
+    const py=p=>P2-(P2-P1)*p/priceMax,sy=s=>S2-(S2-S1)*s/stockMax;
+    const svg=svgElement("svg",{viewBox:"0 0 "+W+" "+H,role:"img","aria-label":result.entry.name+" : prix historique au-dessus, stocks relevés en dessous, même axe de dates"});
+    const grid=svgElement("g",{"font-size":12,fill:"#b8c9df"});
+    grid.append(svgElement("text",{x:L,y:19,fill:"#75b9ff"},evoModeLabel[result.mode]+" (€)"),svgElement("text",{x:L,y:201,fill:"#f4bd75"},"Stock total (exemplaires)"));
+    for(const [ticks,scale,suffix,top,bottom] of [[linearTicks(0,priceMax,4),py," €",P1,P2],[linearTicks(0,stockMax,4),sy,"",S1,S2]]){
+      for(const tick of ticks){const y=scale(tick);grid.append(svgElement("line",{x1:L,x2:R,y1:y,y2:y,stroke:"#28394f"}),svgElement("text",{x:L-9,y:y+4,"text-anchor":"end"},num(tick)+suffix));}
+      grid.append(svgElement("path",{d:"M"+L+" "+top+" V"+bottom+" H"+R,stroke:"#657a96",fill:"none"}));
+    }
+    const tickCount=Math.min(6,Math.max(1,Math.round((max-min)/DAY))),tickDates=new Set();
+    for(let i=0;i<=tickCount;i++)tickDates.add(new Date(Math.round((min+(max-min)*i/tickCount)/DAY)*DAY).toISOString().slice(0,10));
+    for(const d of tickDates){const xx=x(d);if(xx<L-1||xx>R+1)continue;grid.append(svgElement("line",{x1:xx,x2:xx,y1:P1,y2:S2,stroke:"#34445a","stroke-opacity":".65"}),svgElement("text",{x:xx,y:S2+20,"text-anchor":"middle"},d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4)));}
+    svg.append(grid);
+    // Daily snapshots may be joined only across short gaps; observed offers
+    // are points, never a fabricated continuous price curve.
+    if(!result.mode.endsWith("Observed")){
+      let previous=null,d="";
+      for(const p of series){if(p.price===null){previous=null;continue;}const connect=previous&&(Date.parse(p.date)-Date.parse(previous.date))/DAY<=7;d+=(connect?"L":"M")+x(p.date).toFixed(2)+" "+py(p.price).toFixed(2)+" ";previous=p;}
+      if(d)svg.append(svgElement("path",{d,stroke:"#75b9ff","stroke-width":1.5,fill:"none"}));
+    }
+    for(const p of validPrices){
+      const dot=svgElement("circle",{cx:x(p.date),cy:py(p.price),r:series.length>100?2:3.5,fill:"#75b9ff"});
+      dot.append(svgElement("title",{},p.date+" · "+eur(p.price)));svg.append(dot);
+    }
+    for(const s of validStocks){
+      const dot=svgElement("circle",{cx:x(s.date),cy:sy(s.stock),r:5.5,fill:"#f4bd75",stroke:"#0e1725","stroke-width":1.3});
+      dot.append(svgElement("title",{},s.date+" · "+num(s.stock)+" exemplaires"));svg.append(dot);
+    }
+    if(!validPrices.length)svg.append(svgElement("text",{x:(L+R)/2,y:(P1+P2)/2,"text-anchor":"middle",fill:"#a6b8d0"},"Aucun prix historique compatible"));
+    if(!validStocks.length)svg.append(svgElement("text",{x:(L+R)/2,y:(S1+S2)/2,"text-anchor":"middle",fill:"#a6b8d0"},"Aucun stock exploitable"));
+    root.append(svg);
+  }
+  function renderEvo(result){
+    const {entry,dates,series,latest}=result;
+    $("evo-result").hidden=false;
+    const summary=$("evo-summary");summary.replaceChildren();
+    const kpi=(title,value,detail)=>{const box=elem("div");box.append(elem("small",title),elem("strong",value),elem("small",detail));return box;};
+    const last=dates.at(-1);
+    summary.append(kpi("Dernier stock relevé",last?.stock===null?"Contradictoire":last?num(last.stock)+" ex.":"—",last?last.date+" · "+dates.length+" date(s) de stock":"Aucun stock saisi"),
+      kpi("Variation entre les deux derniers stocks",latest?changeLabel(latest.stock):"—",latest?latest.from.date+" → "+latest.to.date+" · "+latest.days+" j":"Deux dates de stock nécessaires"),
+      kpi("Variation du prix rapproché",latest?changeLabel(latest.price):"—",latest?evoReading(latest):"Deux stocks et deux dates de prix compatibles nécessaires"));
+    $("evo-note").textContent=entry.name+" — "+entry.edition+" · "+evoModeLabel[result.mode]+(result.mode==="trend"?(result.trendId?" · produit Cardmarket "+result.trendId:" · aucun produit propre vérifié"):" · "+(result.language||"langue indisponible"))+" · "+series.filter(p=>p.price!==null).length+" dates de prix exploitables · "+dates.length+" dates de stock."+(!latest?" Pas encore de tendance de stock mesurable.":"")+(entry.variant||/italian|rinascimento/i.test(entry.edition)?" Les anciens prix archivés peuvent précéder les corrections d’association de l’impression.":"")+" Les prix archivés ne sont ni corrigés ni lissés.";
+    renderEvoChart(result);
+    const table=$("evo-table");table.replaceChildren();
+    if(!dates.length)emptyTable(table,"Aucun relevé de stock pour cette impression.",8);
+    else for(let i=dates.length-1;i>=0;i--){
+      const d=dates[i],interval=result.intervals[i-1],tr=elem("tr");
+      tr.append(elem("td",d.date),elem("td",d.conflict?"Contradictoire":num(d.stock)),elem("td",d.priceStatus==="conflict"?"Contradictoire":eur(d.price)),elem("td",d.priceDate||"—"),elem("td",d.priceGap===null?"—":num(d.priceGap)+" j"),elem("td",changeLabel(interval?.stock)),elem("td",changeLabel(interval?.price,true)),elem("td",evoReading(interval)));table.append(tr);
+    }
+  }
+  function renderEvoOverview(){
+    const body=$("evo-overview-table"),filter=$("evo-filter").value||"all";
+    if(!evoOverview.length){$("evo-overview-note").textContent=evoOverviewReady?"Aucune impression avec au moins deux dates de stock dans le périmètre.":"Affiche d’abord un historique pour charger la source de prix choisie.";emptyTable(body,"Aucune comparaison disponible.",6);return;}
+    const rows=evoOverview.filter(r=>filter==="all"||filter===r.latest.code||filter==="flat"&&r.latest.code.includes("flat"));
+    $("evo-overview-note").textContent=rows.length+" / "+evoOverview.length+" impressions avec au moins deux dates de stock · "+evoOverview.filter(r=>r.latest.code!=="incomplete").length+" comparaisons complètes · "+evoModeLabel[evoIndex.mode]+" · langue auto fixe par impression · maximum "+evoActiveGap+" j avant le stock. Deux derniers relevés uniquement. Aucune recommandation d’achat.";
+    body.replaceChildren();
+    if(!rows.length){emptyTable(body,"Aucune impression dans cette catégorie.",6);return;}
+    for(const r of rows){
+      const tr=elem("tr"),identity=elem("td"),button=elem("button",r.entry.name,"rv-text-button");button.type="button";button.addEventListener("click",()=>openEvolution(r.key,r.language));
+      identity.append(button,elem("small",r.entry.edition+" · "+(r.language||"—")));
+      const i=r.latest,period=elem("td",i.from.date+" → "+i.to.date);period.append(elem("small",i.days+" j"));
+      const price=elem("td",changeLabel(i.price,true));if(i.from.priceDate&&i.to.priceDate)price.append(elem("small",i.from.priceDate+" → "+i.to.priceDate));
+      tr.append(identity,period,elem("td",num(i.from.stock)+" → "+num(i.to.stock)),elem("td",changeLabel(i.stock)),price,elem("td",evoReading(i)));body.append(tr);
+    }
+  }
+  async function runEvolution(event){
+    event?.preventDefault();
+    if(!source||!loaded)return;
+    const key=$("evo-print").value,mode=$("evo-mode").value||"NMEstimated",lang=$("evo-language").value||"auto",gap=Number($("evo-gap").value||"30");
+    const entry=evoEntries.find(e=>e.key===key);
+    if(!entry){evoStatus("Choisis une impression précise.",true);return;}
+    clearEvoResult();const token=++evoToken,data=source;$("evo-load").disabled=true;
+    evoStatus("Chargement de l’historique "+evoModeLabel[mode]+"…");
+    try{
+      const cached=evoIndex?.mode===mode?{index:evoIndex,incomplete:evoIndex.incomplete}:await getEvoIndex(data,mode);
+      if(token!==evoToken||data!==source)return;
+      evoIndex=cached.index;evoIndex.incomplete=cached.incomplete;evoActiveGap=gap;
+      const result=M.analyzeEvolution(evoIndex,key,lang,gap);renderEvo(result);
+      evoOverview=evoEntries.filter(e=>e.stocks.length>=2).map(e=>M.analyzeEvolution(evoIndex,e.key,"auto",gap));
+      evoOverviewReady=true;renderEvoOverview();
+      evoStatus(cached.incomplete?"Historique partiellement indisponible : aucune donnée de remplacement n’est utilisée.":"Historique chargé · données existantes, en lecture seule.",cached.incomplete);
+    }catch(error){if(token===evoToken&&data===source)evoStatus("Historique indisponible : "+error.message,true);}
+    finally{if(token===evoToken&&data===source)$("evo-load").disabled=false;}
+  }
+  function openEvolution(key,language){
+    if(!evoEntries.some(e=>e.key===key))return;
+    $("evo-search").value="";fillEvoPrints(key);fillEvoLanguages(language);
+    $("evo-form").scrollIntoView({block:"start",behavior:"smooth"});return runEvolution();
+  }
+  $("evo-search").addEventListener("input",()=>{clearEvoResult();fillEvoPrints();evoStatus("Choisis une impression puis affiche son historique.");});
+  $("evo-print").addEventListener("change",()=>{clearEvoResult();fillEvoLanguages();evoStatus("Affiche l’historique de cette impression.");});
+  for(const id of ["evo-mode","evo-language","evo-gap"])$(id).addEventListener("change",()=>{clearEvoResult();fillEvoLanguages();evoStatus("Affiche l’historique avec les nouveaux paramètres.");});
+  $("evo-filter").addEventListener("change",renderEvoOverview);
+  $("evo-form").addEventListener("submit",runEvolution);
   const positivePrice=v=>Number(v)>0&&Number.isFinite(Number(v))?Number(v):null;
   $("print-form").addEventListener("submit",e=>{e.preventDefault();renderPrintings();});
   $("print-grade").addEventListener("change",renderPrintings);

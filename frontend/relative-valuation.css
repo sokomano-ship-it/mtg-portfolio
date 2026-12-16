@@ -31,7 +31,7 @@
 .rv-kpi span{font-size:13px;font-weight:600;color:#b4c6dd}
 .rv-kpi strong{font-size:34px;font-variant-numeric:tabular-nums;line-height:1.1}
 .rv-kpi small{font-size:11px;color:#92a5bf}
-.rv-under{color:#68d6a2!important}.rv-over{color:#fd9498!important}
+.rv-under{color:#53d2d3!important}.rv-over{color:#f4bd75!important}
 .rv-chart{margin-top:12px;background:#0e1725;border:1px solid #293b53;border-radius:10px;min-height:420px;overflow-x:auto}
 .rv-chart svg{display:block;width:100%;height:auto;min-width:790px;max-height:none}
 .rv-chart svg .rv-point{cursor:pointer;outline:none}
@@ -40,7 +40,7 @@
 .rv-legend{display:flex;flex-wrap:wrap;gap:9px 18px;margin:12px 0 0;font-size:12px;color:#b5c6df}
 .rv-legend span{display:flex;gap:7px;align-items:center}
 .rv-dot{width:10px;height:10px;border-radius:50%;display:inline-block}
-.rv-under-bg{background:#55cd95}.rv-over-bg{background:#f98084}.rv-normal-bg{background:#75a9e8}.rv-unknown-bg{background:#8792a6}
+.rv-under-bg{background:#41bdc0}.rv-over-bg{background:#ebb06a}.rv-normal-bg{background:#75a9e8}.rv-unknown-bg{background:#8792a6}
 .rv-line{width:22px;border-top:2px dashed #a8bbd5}
 .rv-detail:not([hidden]){display:flex;align-items:start;gap:18px;background:#192a40;border:1px solid #3b5475;border-radius:10px;margin-top:15px;padding:15px}
 .rv-detail img{width:94px;height:auto;border-radius:7px;flex:none}
@@ -94,3 +94,16 @@
 .rv-chart svg .rv-point.rv-point-muted{opacity:.22}
 .rv-chart svg .rv-point.rv-point-match{stroke:#fff;stroke-width:2.3;r:8}
 @media(max-width:650px){.rv-chart{min-height:350px}.rv-empty{min-height:350px}.rv-plot-tools label:first-child{min-width:150px;max-width:none}}
+
+.rv-interpretation{margin:12px 0!important;padding:10px 12px;border-left:3px solid #7f9bbb;background:#18273a;border-radius:4px;color:#c3d3e6!important}
+.rv-evo-print{flex:2 1 270px;max-width:none!important}
+.rv-evo-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.rv-evo-summary>div{background:#101a29;border:1px solid #31455e;border-radius:8px;padding:12px;display:grid;gap:6px;min-width:0}
+.rv-evo-summary strong{font-size:20px;overflow-wrap:anywhere}
+.rv-evo-summary small{color:#a6b8d0;font-size:12px;line-height:1.4}
+.rv-evo-chart{margin-top:12px;background:#0e1725;border:1px solid #293b53;border-radius:8px;overflow-x:auto}
+.rv-evo-chart svg{width:100%;height:auto;min-width:650px;display:block}
+.rv-evo-price{background:#75b9ff}.rv-evo-stock{background:#f4bd75}
+.rv-evo-overview{margin-top:16px}.rv-evo-overview summary{cursor:pointer;font-weight:650}.rv-evo-overview p{margin:8px 0}.rv-evo-overview label{max-width:290px}
+.rv-detail-body button{display:block;margin-top:8px}
+@media(max-width:650px){.rv-evo-summary{grid-template-columns:1fr}}

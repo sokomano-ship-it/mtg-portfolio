@@ -287,7 +287,7 @@
     if(!b.ok)return b;
     const y=b.sample.map(r=>Math.log(r.price)),rho=correlation(rank(b.x),rank(y));
     const slope=robustSlope(b.sample);
-    if(!(slope<0&&rho<=-0.25))return {ok:false,n:b.n,rho,reason:"Relation décroissante prix/stock insuffisante : pas de sous-cotation ni de surcotation déduite."};
+    if(!(slope<0&&rho<=-0.25))return {ok:false,n:b.n,rho,reason:"Relation décroissante prix/stock insuffisante : aucun écart statistique classé."};
     const intercept=median(y.map((v,i)=>v-slope*b.x[i]));
     return makeCurve(b,slope,intercept,rho,y.map((v,i)=>v-intercept-slope*b.x[i]));
   }
@@ -614,6 +614,159 @@
       (a.priceType!=="estimated")-(b.priceType!=="estimated")||(a.price??Infinity)-(b.price??Infinity)||a.edition.localeCompare(b.edition));
     return result;
   }
+  // V7: historical comparisons of the SAME printing. All dates remain actual
+  // observation/snapshot dates. No new quotes, no demand score, no interpolation.
+  const EVOLUTION_MODES=new Set(["NMEstimated","EXEstimated","NMObserved","EXObserved","trend"]);
+  function evolutionKey(c) {
+    if(!c||!c.nomCarte||!c.edition)return null;
+    const name=String(c.nomCarte).trim();
+    const suffix=name.match(/\s*\(V\.?\s*(\d+)\)\s*$/i);
+    const raw=String(c.version||c.variant||"").trim();
+    const version=raw.match(/^\(?V\.?\s*(\d+)\)?$/i);
+    // Do not guess if the version field disagrees with the explicit name.
+    if(raw&&!version)return null;
+    if(suffix&&version&&Number(suffix[1])!==Number(version[1]))return null;
+    const v=suffix||version;
+    const exact=v?name.replace(/\s*\(V\.?\s*\d+\)\s*$/i,"").trim()+" (V."+Number(v[1])+")":name;
+    return stockKey({nomCarte:exact,edition:c.edition});
+  }
+  const evolutionPriceKey=(key,lang)=>JSON.stringify([key,langKey(lang)]);
+  function evolutionCatalogue(input, today=parisToday()) {
+    const cards=trackedUniverse(input).filter(c=>!excluded(c,true)&&evolutionKey(c));
+    const groups=groupBy(cards,evolutionKey);
+    const byStock=groupBy((input.stocks||[]).filter(s=>validStock(s)&&evolutionKey(s)&&recent(s.observationDate,today,Infinity)),evolutionKey);
+    const entries=[];
+    for(const [key,cards] of groups){
+      const identity=cards[0], dates=groupBy(byStock.get(key)||[],s=>dateOnly(s.observationDate));
+      const stocks=[...dates].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,rows])=>{
+        const values=new Set(rows.map(s=>s.availableCount));
+        const languages=new Set(rows.map(s=>langKey(s.langue)).filter(Boolean));
+        return {date,stock:values.size===1?[...values][0]:null,conflict:values.size!==1,langue:languages.size===1?rows.find(r=>r.langue)?.langue:null};
+      });
+      const languages=[...new Map(cards.filter(c=>c.langue).map(c=>[langKey(c.langue),c.langue])).values()].sort((a,b)=>a.localeCompare(b));
+      const preferred=chooseLanguage(cards,{langue:stocks.at(-1)?.langue},"auto");
+      const normalizedName=JSON.parse(key)[0], v=normalizedName.match(/\(v\.(\d+)\)$/i);
+      const name=v?String(identity.nomCarte).replace(/\s*\(V\.?\s*\d+\)\s*$/i,"")+" (V."+v[1]+")":identity.nomCarte;
+      entries.push({key,name,edition:identity.edition,editionKey:editionKey(identity.edition),languages,preferredLanguage:preferred,
+        owned:cards.some(isOwned),stocks,cards,variant:!!v});
+    }
+    return entries.sort((a,b)=>a.name.localeCompare(b.name,"fr")||a.edition.localeCompare(b.edition,"fr"));
+  }
+  function evolutionIndex(input, mode="NMEstimated", today=parisToday(), entries=evolutionCatalogue(input,today)) {
+    if(!EVOLUTION_MODES.has(mode))throw Error("Source historique inconnue.");
+    const byKey=new Map(entries.map(e=>[e.key,e]));
+    const allCards=entries.flatMap(e=>e.cards);
+    // Only a unique ID -> exact printing AND language association is eligible
+    // for the compact owned/estimated snapshot archive.
+    const idKeys=new Map();
+    for(const c of allCards){
+      if(c.id===null||c.id===undefined||!c.langue)continue;
+      const id=String(c.id), key=evolutionPriceKey(evolutionKey(c),c.langue);
+      if(!idKeys.has(id))idKeys.set(id,new Set());
+      idKeys.get(id).add(key);
+    }
+    const byPriceKey=new Map();
+    const accept=(key,lang,date,price)=>{
+      const entry=byKey.get(key),d=dateOnly(date),p=positive(price);
+      if(!entry||!d||!recent(d,today,Infinity)||p===null)return;
+      if(mode!=="trend"&&!entry.languages.some(l=>langKey(l)===langKey(lang)))return;
+      const pk=evolutionPriceKey(key,lang);
+      if(!byPriceKey.has(pk))byPriceKey.set(pk,new Map());
+      const days=byPriceKey.get(pk);
+      if(!days.has(d))days.set(d,new Set());
+      days.get(d).add(p);
+    };
+    const directById=groupBy(allCards.filter(c=>directTrend(c)),c=>String(c.cardmarketId));
+    const sharedIds=new Set([...directById].filter(([,a])=>new Set(a.map(evolutionKey)).size>1).map(([id])=>id));
+    const trendIds=new Map();
+    if(mode==="trend"){
+      for(const entry of entries){
+        const ids=new Set(entry.cards.filter(c=>directTrend(c)&&!sharedIds.has(String(c.cardmarketId))).map(c=>String(c.cardmarketId)));
+        if(ids.size===1)trendIds.set(entry.key,[...ids][0]);
+      }
+      // Never use external series or observations with a missing/different
+      // Cardmarket ID. No English proxy can stand in for FWB/Italian.
+      for(const h of [...(input.trendHistory||[]),...(input.trackedHistory||[])]){
+        const key=evolutionKey(h);
+        if(!key||!trendIds.has(key)||String(h.cardmarketId)!==trendIds.get(key))continue;
+        accept(key,"Toutes",h.date,h.trendPrice);
+      }
+    }else if(mode.endsWith("Observed")){
+      for(const o of input.observations||[]){
+        if(norm(o.condition)!==norm(mode.slice(0,2)))continue;
+        accept(evolutionKey(o),o.langue,o.observationDate,o.observedMinPrice);
+      }
+    }else {
+      const grade=mode.slice(0,2);
+      for(const h of input.estimatedHistory||[]){
+        const keys=idKeys.get(String(h.cardId));
+        if(!keys||keys.size!==1)continue;
+        const [key,lang]=JSON.parse([...keys][0]);
+        if(h.nomCarte&&h.edition&&evolutionKey(h)!==key)continue;
+        if(h.langue&&langKey(h.langue)!==lang)continue;
+        accept(key,lang,h.date,h.estimatedByCondition?.[grade]);
+      }
+      for(const h of input.trackedHistory||[]){
+        // Tracked snapshots have an explicit printing and language; no
+        // cross-version/name fallback, and no estimatedPrice-only fallback.
+        const key=evolutionKey(h);
+        if(!key||!h.langue)continue;
+        accept(key,h.langue,h.date,h.estimatedByCondition?.[grade]);
+      }
+    }
+    const series=new Map();
+    for(const [key,days] of byPriceKey){
+      series.set(key,[...days].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,values])=>{
+        // Several offers of the same grade/day: take the observed minimum.
+        // Conflicting estimates/Trends cannot be treated as an average.
+        const observed=mode.endsWith("Observed"),ok=observed||values.size===1;
+        return {date,price:ok?(observed?Math.min(...values):[...values][0]):null,conflict:!ok};
+      }));
+    }
+    return {mode,today,entries,byKey,series,trendIds};
+  }
+  function previousPrice(series, date, maxGap) {
+    let lo=0,hi=series.length;
+    while(lo<hi){const mid=(lo+hi)>>1;if(series[mid].date<=date)lo=mid+1;else hi=mid;}
+    const p=series[lo-1];
+    if(!p||!recent(p.date,date,maxGap))return {price:null,priceDate:null,priceGap:null,priceStatus:"missing"};
+    return {price:p.price,priceDate:p.date,priceGap:age(p.date,date),priceStatus:p.conflict?"conflict":"matched"};
+  }
+  const direction=n=>n>0?"up":n<0?"down":"flat";
+  function evolutionChange(old,value){
+    if(old===null||value===null||old===undefined||value===undefined)return null;
+    const absolute=value-old;
+    return {absolute,pct:old>0?(value/old-1)*100:null,direction:direction(absolute)};
+  }
+  function evolutionInterval(first,last) {
+    if(!first||!last)return null;
+    const stock=evolutionChange(first.stock,last.stock);
+    // A single reused price point cannot document a change over the interval.
+    const price=first.priceDate&&last.priceDate&&first.priceDate!==last.priceDate?
+      evolutionChange(first.price,last.price):null;
+    const code=stock&&price?"price_"+price.direction+"_stock_"+stock.direction:"incomplete";
+    let reason="";
+    if(!stock)reason="Relevé de stock contradictoire";
+    else if(first.priceStatus==="conflict"||last.priceStatus==="conflict")reason="Prix contradictoires à une date";
+    else if(first.price===null||last.price===null)reason="Prix historique manquant à une date";
+    else if(!price)reason="Même date de prix pour les deux stocks";
+    return {from:first,to:last,days:age(first.date,last.date),stock,price,code,reason};
+  }
+  function analyzeEvolution(index,key,language="auto",maxGap=30){
+    const entry=index.byKey.get(key);
+    if(!entry)return null;
+    const chosen=index.mode==="trend"?"Toutes":language==="auto"?entry.preferredLanguage:entry.languages.find(l=>langKey(l)===langKey(language));
+    const series=chosen?index.series.get(evolutionPriceKey(key,chosen))||[]:[];
+    const gap=[0,7,30].includes(Number(maxGap))?Number(maxGap):30;
+    const dates=entry.stocks.map(s=>({...s,...previousPrice(series,s.date,gap)}));
+    const intervals=dates.slice(1).map((s,i)=>evolutionInterval(dates[i],s));
+    // Last two entries, never skipping a contradictory/latest date to
+    // produce a more favorable comparison.
+    const latest=intervals.at(-1)||null;
+    return {key,entry,mode:index.mode,language:chosen||null,maxGap:gap,series,dates,intervals,latest,
+      trendId:index.trendIds.get(key)||null};
+  }
+
   return {stockKey,editionKey,langKey,baseName,excluded,languageHint,parisToday,prepare,fit,fitAdjusted,analyze,peerCompare,ageConfidence,MIN_SAMPLE,
-    withReprints,catalogueEligible,rejectSharedVariantPrices,catalogueFallback,catalogueRows,catalogueIndex,discoveries,comparePrintings};
+    withReprints,catalogueEligible,rejectSharedVariantPrices,catalogueFallback,catalogueRows,catalogueIndex,discoveries,comparePrintings,evolutionKey,evolutionCatalogue,evolutionIndex,analyzeEvolution};
 });
