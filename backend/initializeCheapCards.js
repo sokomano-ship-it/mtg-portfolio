@@ -10,6 +10,8 @@ const crypto = require("node:crypto");
 const DEFAULT_SOURCE = "Forfait initialisation 0.02 EUR";
 const DEFAULT_PRICE = 0.02;
 const DEFAULT_THRESHOLD = 0.15;
+const HIGH_VALUE_INDICATOR = 1;
+const {validProof, strictApplies, setCode} = require("./pricingEngine/trackedPrintingIdentity");
 const GRADES = Object.freeze(["PO", "PL", "LP", "GD", "EX", "NM"]);
 
 function normalize(value) {
@@ -37,9 +39,11 @@ function positive(value) {
 function isDefault(row) { return row?.source === DEFAULT_SOURCE; }
 function realObservations(rows) { return rows.filter(row => !isDefault(row)); }
 function directMarket(c) {
+  // An explicit conflicting set is never a usable quote for initialization.
+  if (strictApplies(c) && setCode(c) && c.resolvedSet && c.resolvedSet !== setCode(c)) return false;
   return c.marketReferenceType === "same_printing_market" &&
     c.usesExternalReference === false &&
-    c.referenceCardFound === true &&
+    (c.referenceCardFound === true || validProof(c)) &&
     positive(c.cardmarketId) !== null &&
     c.priceMode !== "manual";
 }
@@ -49,8 +53,13 @@ function indicators(c) {
 }
 function affordable(c, threshold = DEFAULT_THRESHOLD) {
   return directMarket(c) &&
-    [c.trendPrice, c.avg7, c.avg30].every(v => positive(v) !== null) &&
-    indicators(c).every(v => v < threshold);
+    positive(c.trendPrice) !== null &&
+    positive(c.trendPrice) <= threshold &&
+    !indicators(c).some(v => v >= HIGH_VALUE_INDICATOR);
+}
+function clearlyIneligible(c, threshold) {
+  return directMarket(c) && ((positive(c.trendPrice) || 0) > threshold ||
+    indicators(c).some(v => v >= HIGH_VALUE_INDICATOR));
 }
 function exportedObservation(c) {
   return [c.observationDaysCount, c.observationRowsCount, c.pricingObservationCount]
@@ -102,7 +111,7 @@ function makePlan({cards, watchlist, tracked, observations, threshold = DEFAULT_
     if (prior.length) {
       // Remove only our artificial data when a true observation appears,
       // or current exact market data makes the card ineligible.
-      if (actual.has(key) || (directMarket(c) && indicators(c).some(v => v >= threshold))) {
+      if (actual.has(key) || clearlyIneligible(c, threshold)) {
         remove.push(...prior);
       } else {
         unchangedDefaults++;

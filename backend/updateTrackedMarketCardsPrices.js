@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const axios = require("axios");
 const { exactPrice, trackedIdentity, describe } = require("./pricingEngine/variantIdentity");
+const exactPrinting = require("./pricingEngine/trackedPrintingIdentity");
 
 const TRACKED_PATH = path.join(__dirname, "data", "trackedMarketCards.json");
 
@@ -54,6 +55,11 @@ async function main() {
       }
       card = trackedIdentity(card,variant.match);
     }
+    if (!variant.handled && exactPrinting.strictApplies(card) && !exactPrinting.validProof(card)) {
+      console.warn("IMPRESSION SUIVIE NON IMPORTÉE : identité exacte non validée | " + card.nomCarte + " | " + card.edition);
+      missing++;
+      return exactPrinting.clearIdentity(card);
+    }
     const cardmarketId = Number(card.cardmarketId || card.idProduct || 0);
 
     if (!cardmarketId) {
@@ -78,7 +84,7 @@ async function main() {
       avg1: number(price.avg1),
       avg7: number(price.avg7),
       avg30: number(price.avg30),
-      ...(variant.match?.status==="verified"?{verifiedPriceProductId:cardmarketId}:{}),
+      ...(variant.match?.status==="verified"||exactPrinting.validProof(card)?{verifiedPriceProductId:cardmarketId}:{}),
       priceUpdatedAt: new Date().toISOString()
     };
   });

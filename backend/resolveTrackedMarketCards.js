@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const axios = require("axios");
 const { inspectVariant, trackedIdentity, identityChanged, describe } = require("./pricingEngine/variantIdentity");
+const exactPrinting = require("./pricingEngine/trackedPrintingIdentity");
 const {
   buildIndexes,
   findPriceForCard,
@@ -168,6 +169,40 @@ queries.push(`!"${searchName}"`);
 }
 
 
+// Only query a known exact edition; never fall back to a general name search.
+async function resolveOrdinaryPrinting(card, catalogue, request = axios.get, session = {}) {
+  if (exactPrinting.validProof(card)) return card;
+  const cached = exactPrinting.fromCatalogue(card, catalogue);
+  if (cached) return exactPrinting.assignIdentity(card, cached);
+  const set = exactPrinting.setCode(card);
+  if (!set || exactPrinting.hasVariant(card)) return exactPrinting.clearIdentity(card);
+  if (session.blocked) return exactPrinting.clearIdentity(card,"exact_printing_unavailable");
+  const searchName = String(card.nomCarte || card.nomBase || "").trim();
+  if (!searchName || searchName.includes('"')) return exactPrinting.clearIdentity(card);
+  // The published exact catalogue handles the great majority of requests.
+  // Localized results are preferred; same-set English is valid price identity.
+  try {
+    await sleep(350);
+    const result = await request("https://api.scryfall.com/cards/search",{
+      params:{q:`!"${searchName}" set:${set}`,unique:"prints",include_multilingual:true},
+      headers:{"User-Agent":"mtg-portfolio/1.0","Accept":"application/json"},
+      timeout:20000
+    });
+    const data=result.data;
+    const printing=data && !data.has_more ? exactPrinting.fromScryfall(card,data.data) : null;
+    return printing?exactPrinting.assignIdentity(card,printing):exactPrinting.clearIdentity(card);
+  } catch (error) {
+    const status=Number(error?.response?.status||0);
+    // A transient failure must never give another edition's price.
+    // 429/403 require stopping additional API searches, not repeated calls.
+    if(status===429||status===403) {
+      session.blocked = true;
+      console.warn("Scryfall HTTP " + status + " : arrêt des recherches unitaires ; le catalogue exact reste disponible.");
+    }
+    return exactPrinting.clearIdentity(card,status===404?"exact_printing_not_found":"exact_printing_unavailable");
+  }
+}
+
 function mergeProductsAndPrices(products, priceGuides) {
   const pricesByProductId = new Map();
 
@@ -280,6 +315,11 @@ const mergedProducts = mergeProductsAndPrices(
     `${mergedProducts.length} produits fusionnÃ©s.`
   );
 
+  const discovery = readJson(path.join(__dirname, "..", "frontend", "data", "relative-discovery.json"), {});
+  const checklist = readJson(path.join(__dirname, "..", "frontend", "data", "edition-checklist.json"), {});
+  const catalogue = exactPrinting.catalogueIndex(discovery, checklist);
+  let ordinaryResolved = 0, ordinaryMissing = 0;
+  const ordinarySession = {};
   let resolved = 0;
   let alreadyResolved = 0;
   let skippedManual = 0;
@@ -307,6 +347,21 @@ const mergedProducts = mergeProductsAndPrices(
       resolved++;
       continue;
     }
+    if (exactPrinting.strictApplies(card)) {
+      const row = await resolveOrdinaryPrinting(card, catalogue, axios.get, ordinarySession);
+      if (exactPrinting.validProof(row)) ordinaryResolved++;
+      else {
+        ordinaryMissing++;
+        console.warn("IMPRESSION SUIVIE NON VALIDÉE : " + card.nomCarte + " | " + card.edition);
+      }
+      if (Number(card.cardmarketId || 0) !== Number(row.cardmarketId || 0)) {
+        console.log("IMPRESSION SUIVIE CORRIGÉE : " + card.nomCarte + " | " + card.edition +
+          " | CM " + (card.cardmarketId || "absent") + " -> " + (row.cardmarketId || "non résolu"));
+      }
+      enriched.push(row);
+      continue;
+    }
+    // Preserve the existing special paths (FWB, FBB, Italian Legends/Dark).
     if (card.cardmarketId && card.scryfallId) {
       alreadyResolved += 1;
       enriched.push(card);
@@ -395,6 +450,7 @@ enriched.push({
   }
 
   saveJson(TRACKED_PATH, enriched);
+  console.log(`Impressions ordinaires exactes : ${ordinaryResolved} ; non validées : ${ordinaryMissing}`);
 
   console.log(`Cartes suivies dÃ©jÃ  rÃ©solues : ${alreadyResolved}`);
   console.log(`Cartes suivies rÃ©solues : ${resolved}`);
@@ -407,4 +463,4 @@ if (require.main === module) main().catch(error => {
   process.exit(1);
 });
 
-module.exports = { main };
+module.exports = { main, resolveOrdinaryPrinting };

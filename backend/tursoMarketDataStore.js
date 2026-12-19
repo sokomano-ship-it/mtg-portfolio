@@ -106,8 +106,8 @@ async function loadTrackedMarketCards() {
   return result.rows.map(rowToTrackedCard);
 }
 
-async function addMarketObservation(observation) {
-  await db.execute({
+function observationInsertStatement(observation) {
+  return {
     sql: `
       INSERT INTO market_observations (
         id,
@@ -157,7 +157,29 @@ async function addMarketObservation(observation) {
       observation.createdAt,
       observation.updatedAt
     ]
-  });
+  };
+}
+
+async function addMarketObservation(observation) {
+  await db.execute(observationInsertStatement(observation));
+}
+
+async function addMarketObservations(observations) {
+  if (observations.length) await db.batch(observations.map(observationInsertStatement), "write");
+}
+
+// The administration needs dates, grades and entered prices, not the
+// historical snapshots and model ratios. Other consumers retain the full API.
+async function loadAdminObservations() {
+  const result = await db.execute(`SELECT id, observation_date, card_name, edition,
+    language, condition, observed_min_price, source, created_at
+    FROM market_observations ORDER BY observation_date DESC, created_at DESC`);
+  return result.rows.map(row => ({
+    id: row.id, observationDate: row.observation_date, nomCarte: row.card_name,
+    edition: row.edition, langue: row.language, condition: row.condition,
+    observedMinPrice: Number(row.observed_min_price || 0),
+    source: row.source, createdAt: row.created_at
+  }));
 }
 
 async function deleteMarketObservation(id) {
@@ -257,8 +279,10 @@ async function deleteTrackedCardByIdentity(card) {
 
 module.exports = {
   loadMarketObservations,
+  loadAdminObservations,
   loadTrackedMarketCards,
   addMarketObservation,
+  addMarketObservations,
   deleteMarketObservation,
   deleteMarketObservations,
   deleteCardObservations,

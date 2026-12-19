@@ -19,15 +19,18 @@ const card = (name, more={}) => ({...base, nomCarte:name, ...more});
 const plan = args => makePlan({cards:[], watchlist:[], tracked:[], observations:[], ...args});
 const obs = (c, more={}) => ({...c, id:"row", source:"Cardmarket", condition:"EX", observedMinPrice:1, ...more});
 
-test("strict threshold; exact reference only, missing or inconsistent price rejected", () => {
+test("inclusive Trend threshold; exact reference only, materially higher price rejected", () => {
   assert.equal(affordable(base), true);
   for (const bad of [
-    {trendPrice:0},{trendPrice:null},{avg7:0},{avg30:.15},{avg1:6},
-    {lowPrice:3.98},{estimatedByCondition:{NM:.15}},
+    {trendPrice:0},{trendPrice:null},{trendPrice:.16},{avg1:6},
+    {lowPrice:3.98},{estimatedByCondition:{NM:1}},
     {marketReferenceType:"same_card_different_printing_proxy"},
     {usesExternalReference:true},{referenceCardFound:false},
-    {cardmarketId:null},{priceMode:"manual"}
+    {cardmarketId:null},{priceMode:"manual"},{resolvedSet:"sos"}
   ]) assert.equal(affordable({...base,...bad}), false, JSON.stringify(bad));
+  for (const harmless of [{avg7:0},{trendPrice:.15},{avg30:.16},{avg7:.25},{estimatedByCondition:{NM:.23}}]) {
+    assert.equal(affordable({...base,...harmless}),true,JSON.stringify(harmless));
+  }
   const war = card("War Elephant (V.2)", {edition:"Arabian Nights",
     trendPrice:.08, avg7:12.09, avg30:27.43, lowPrice:3.98});
   assert.equal(affordable(war), false);
@@ -55,7 +58,7 @@ test("only unobserved, distinct exact card/edition/language; aliases deduplicate
 });
 
 test("forfaits are removable only on genuine observation or threshold; real observations retained", () => {
-  const cheap=card("Cheap"), expensive=card("Expensive",{avg30:.15});
+  const cheap=card("Cheap"), expensive=card("Expensive",{trendPrice:.16});
   const measured=card("Measured"), noQuote=card("No quote",{trendPrice:0,avg7:0,avg30:0});
   const defaults = [cheap,expensive,measured,noQuote].map((c,i)=>obs(c,{id:"d"+i,source:DEFAULT_SOURCE}));
   const genuine = obs(measured,{id:"real"});

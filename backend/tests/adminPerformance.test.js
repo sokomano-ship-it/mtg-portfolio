@@ -1,0 +1,124 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const {performance} = require("node:perf_hooks");
+const script = fs.readFileSync(path.join(__dirname,"../../frontend/admin.html"),"utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
+const grades=["PO","PL","LP","GD","EX","NM"];
+const card=i=>({nomCarte:"Card "+i,edition:"Fifth Edition",langue:"French",cardmarketId:i+1,trendPrice:i+1});
+const defaultSource="Forfait initialisation 0.02 EUR";
+const row=(c,i,more={})=>({...c,id:"row-"+c.nomCarte+"-"+i,observationDate:"2026-01-01",condition:grades[i%6],observedMinPrice:1,...more});
+function page(cards,observations) {
+  const elements=new Map(),posts=[],gets=[];
+  const element=id=>{
+    if(!elements.has(id))elements.set(id,{value:"",innerHTML:"",textContent:"",style:{},appendChild(){},focus(){}});
+    return elements.get(id);
+  };
+  const ctx=vm.createContext({console:{log(){}},URL,Intl,Date,Map,Set,document:{
+    getElementById:element,createElement:()=>({}),createDocumentFragment:()=>({appendChild(){}})},
+    localStorage:{getItem:()=>null,setItem(){}},confirm:()=>true,
+    fetch:async(url,opts={})=>{
+      let data;
+      if(String(url).endsWith("cards.json"))data={cards};
+      else if(String(url).endsWith("watchlist.json"))data={watchlistCards:[]};
+      else if(opts.method==="GET"){
+        gets.push(String(url));
+        data=String(url).includes("stock=1")?{ok:true,stocks:[]}:{ok:true,observations,trackedCards:[]};
+      }else{
+        const body=JSON.parse(opts.body);posts.push(body);
+        const saved=(body.cards||[body]).flatMap(c=>c.entries.map((entry,i)=>({...c,...entry,id:"saved:"+c.nomCarte+i,observationDate:new Date().toISOString().slice(0,10),source:"Cardmarket"})));
+        data={ok:true,observations:saved,count:saved.length};
+      }
+      return {ok:true,status:200,json:async()=>data,text:async()=>JSON.stringify(data)};
+    }
+  });
+  vm.runInContext(script,ctx);
+  return {element,posts,gets,run:s=>vm.runInContext(s,ctx)};
+}
+test("3427 cards / 17094 observations: index builds once and quick selection stays linear",async()=>{
+  const cards=Array.from({length:3427},(_,i)=>card(i));
+  const observations=cards.slice(0,2849).flatMap(c=>grades.map((_,i)=>row(c,i)));
+  const p=page(cards,observations);
+  await p.run("loadPortfolio()");
+  await p.run("loadData()");
+  p.run("let calls=0; const oldKey=cardKey; cardKey=function(c){calls++;return oldKey(c)};");
+  const start=performance.now();
+  p.run("loadRandomCards()");
+  const ms=performance.now()-start;
+  assert.equal(p.run("randomCards[0].nomCarte"),"Card 3426");
+  assert.equal(p.run("randomCards[2].nomCarte"),"Card 3424");
+  assert.equal(p.run("observationCountForCard(allSelectableCards.find(c=>c.nomCarte==='Card 0'))"),1);
+  assert.ok(p.run("calls")<cards.length*3);
+  assert.equal(p.element("statCardsWithoutObservations").textContent,"578");
+  console.log("Indexed selection:",ms.toFixed(1),"ms,",p.run("calls"),"key calculations; old full scans would require",cards.length*observations.length);
+});
+test("batch save writes all three cards in one request, updates coverage without reload; no duplicate replay",async()=>{
+  const cards=[card(0),card(1),card(2)];
+  const p=page(cards,[]);
+  await p.run("loadPortfolio()");
+  await p.run("loadData()");
+  p.run("loadRandomCards()");
+  const before=p.gets.length;
+  for(let i=0;i<3;i++)for(const g of grades)p.element("random-"+i+"-"+g).value="2";
+  await p.run("saveAllRandomObservations()");
+  assert.equal(p.posts.length,1);
+  assert.equal(p.posts[0].type,"addConditionObservationBatch");
+  assert.equal(p.posts[0].cards.length,3);
+  assert.equal(p.gets.length,before);
+  assert.equal(p.run("observations.length"),18);
+  assert.equal(p.element("statCardsWithoutObservations").textContent,"0");
+  assert.equal(p.element("random-0-NM").value,"");
+  p.element("random-0-NM").value="2";
+  await p.run("saveRandomObservation(0)");
+  assert.equal(p.posts.length,1);
+});
+test("forfeit-only cheap references complete coverage but do not return in quick manual queue",async()=>{
+  const c={...card(0),trendPrice:.14}, real=card(1);
+  const p=page([c,real],[row(c,0,{source:defaultSource,observedMinPrice:.02}),row(real,0)]);
+  await p.run("loadPortfolio()");
+  await p.run("loadData()");
+  p.run("loadRandomCards()");
+  assert.equal(p.run("randomCards.length"),1);
+  assert.equal(p.run("randomCards[0].nomCarte"),real.nomCarte);
+  assert.equal(p.element("statCardsWithoutObservations").textContent,"0");
+});
+function apiFixture(){
+  const source=fs.readFileSync(path.join(__dirname,"../../api/market-data.js"),"utf8");
+  const calls=[];
+  const store={loadMarketObservations:async()=>[{id:"full",ratios:{}}],
+    loadAdminObservations:async()=>[{id:"compact"}],loadTrackedMarketCards:async()=>[],
+    addMarketObservations:async rows=>calls.push(rows)};
+  const mod={exports:{}};
+  vm.runInNewContext(source,{module:mod,require:()=>store,URL,Date,Math,Number,Array,Set,JSON,
+    process:{env:{ADMIN_PASSWORD:"test",TURSO_DATABASE_URL:"test",TURSO_AUTH_TOKEN:"test"}}});
+  async function invoke(method,body,url="/api/market-data"){
+    let data,status;
+    await mod.exports({method,body,url,headers:{"x-admin-password":"test"}},{
+      setHeader(){},status:s=>{status=s;return {json:v=>{data=v;}}}
+    });
+    return {status,data};
+  }
+  return {invoke,calls};
+}
+test("API keeps the full GET contract for other pages; compact GET is opt-in",async()=>{
+  const {invoke}=apiFixture();
+  assert.equal((await invoke("GET")).data.observations[0].id,"full");
+  assert.equal((await invoke("GET",null,"/api/market-data?admin=1")).data.observations[0].id,"compact");
+});
+test("API validates entire batch before atomic write, returns actual saved observations and original ratios",async()=>{
+  const {invoke,calls}=apiFixture();
+  const c={...card(0),marketSnapshot:{trendPrice:4,avg30:5},entries:grades.map(condition=>({condition,observedMinPrice:2}))};
+  const result=await invoke("POST",{type:"addConditionObservationBatch",cards:[c,{...c,nomCarte:"Other"}]});
+  assert.equal(result.status,200);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].length,12);
+  assert.equal(result.data.observations[0].ratios.vsTrendPrice,.5);
+  assert.equal(result.data.observations[0].source,"Cardmarket");
+  assert.equal(new Set(calls[0].map(x=>x.id)).size,12);
+  assert.equal((await invoke("POST",{type:"addConditionObservationBatch",cards:[c,{...c,nomCarte:"Bad",entries:[{condition:"NM",observedMinPrice:-1}]}]})).status,400);
+  assert.equal(calls.length,1);
+  assert.equal((await invoke("POST",{type:"addConditionObservations",...c})).data.count,6);
+  assert.equal(calls.length,2);
+});

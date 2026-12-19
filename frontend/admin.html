@@ -284,6 +284,42 @@ let cardSuggestionMap = new Map();
 let allSelectableCards = [];
 let selectedCardKey = "";
 let observationDataLoaded = false;
+let observationIndex = new Map();
+let observationIds = new Set();
+const CHEAP_DEFAULT_SOURCE = "Forfait initialisation 0.02 EUR";
+let dataLoading = false;
+let priceSaveBusy = false;
+function observationDateValue(row) {
+  return String(row.observationDate || row.date || row.createdAt || "");
+}
+function indexObservation(row) {
+  if (row.id != null && observationIds.has(row.id)) return false;
+  if (row.id != null) observationIds.add(row.id);
+  const key = cardKey(row);
+  let group = observationIndex.get(key);
+  if (!group) {
+    group = {rows: [], dates: new Set(), last: null, hasReal: false};
+    observationIndex.set(key, group);
+  }
+  group.rows.push(row);
+  if (row.source !== CHEAP_DEFAULT_SOURCE) group.hasReal = true;
+  const date = observationDateValue(row);
+  if (date) group.dates.add(date.slice(0, 10));
+  if (!group.last || date.localeCompare(observationDateValue(group.last)) > 0) group.last = row;
+  return true;
+}
+function replaceObservations(rows) {
+  observations = [];
+  observationIndex = new Map();
+  observationIds = new Set();
+  for (const row of rows) if (indexObservation(row)) observations.push(row);
+}
+function appendObservations(rows) {
+  for (const row of rows) if (indexObservation(row)) observations.push(row);
+}
+function observationGroup(card) {
+  return observationIndex.get(cardKey(card));
+}
 let portfolioDataLoaded = false;
 
 const conditionOrder = ["PO", "PL", "LP", "GD", "EX", "NM"];
@@ -352,8 +388,7 @@ function updateObservationCoverage() {
     hint.textContent = "Charge les données API et le portefeuille pour afficher les compteurs.";
     return;
   }
-  const observedKeys = new Set(observations.map(cardKey));
-  const countObserved = allSelectableCards.filter(card => observedKeys.has(cardKey(card))).length;
+  const countObserved = allSelectableCards.filter(card => observationIndex.has(cardKey(card))).length;
   const countTotal = allSelectableCards.length;
   missing.textContent = (countTotal - countObserved).toLocaleString("fr-FR");
   observed.textContent = countObserved.toLocaleString("fr-FR");
@@ -362,34 +397,15 @@ function updateObservationCoverage() {
 }
 
 function observationCountForCard(card) {
-  const key = cardKey(card);
-  const dates = new Set();
-
-  observations
-    .filter(obs => cardKey(obs) === key)
-    .forEach(obs => {
-      const date =
-        obs.observationDate ||
-        obs.date ||
-        obs.createdAt ||
-        "";
-
-      if (date) {
-        dates.add(String(date).slice(0, 10));
-      }
-    });
-
-  return dates.size;
+  return observationGroup(card)?.dates.size || 0;
 }
-
 function observationsForCard(card) {
-  const key = cardKey(card);
-
-  return observations.filter(
-    obs => cardKey(obs) === key
-  );
+  return observationGroup(card)?.rows || [];
 }
-
+function onlyCheapDefaults(card) {
+  const group = observationGroup(card);
+  return Boolean(group && !group.hasReal);
+}
 
 function currentMarketValueForCard(card) {
   const trend = Number(card.trendPrice || 0);
@@ -421,32 +437,8 @@ function currentMarketValueForCard(card) {
 
 
 function lastObservationForCard(card) {
-  const cardObservations =
-    observationsForCard(card);
-
-  if (!cardObservations.length) {
-    return null;
-  }
-
-  return [...cardObservations].sort((a, b) => {
-    const dateA =
-      a.observationDate ||
-      a.date ||
-      a.createdAt ||
-      "";
-
-    const dateB =
-      b.observationDate ||
-      b.date ||
-      b.createdAt ||
-      "";
-
-    return String(dateB).localeCompare(
-      String(dateA)
-    );
-  })[0];
+  return observationGroup(card)?.last || null;
 }
-
 
 function daysSinceLastObservation(card) {
   const last =
@@ -771,7 +763,8 @@ const score =
 }
 
 function loadRandomCards() {
-  if (!allSelectableCards.length) {
+  if (priceSaveBusy || dataLoading) return;
+  if (!observationDataLoaded || !portfolioDataLoaded || !allSelectableCards.length) {
     log(
       "Erreur : charge d'abord les données et le portefeuille."
     );
@@ -891,6 +884,7 @@ function loadRandomCards() {
         .filter(
             card =>
                 card.observationCount > 0 &&
+                (!onlyCheapDefaults(card) || currentMarketValueForCard(card) > 0.15) &&
                 daysSinceLastObservation(card) >= 1
         )
         .map(card => {
@@ -1111,115 +1105,104 @@ function randomEntriesForIndex(index) {
   return conditionOrder
     .map(condition => ({
       condition,
-      observedMinPrice: Number($(`random-${index}-${condition}`)?.value || 0)
+      raw: $(`random-${index}-${condition}`)?.value ?? ""
     }))
-    .filter(x => x.observedMinPrice);
+    .filter(x => String(x.raw).trim() !== "")
+    .map(x => ({condition:x.condition, observedMinPrice:Number(x.raw)}));
 }
 
-async function saveRandomObservation(index) {
-  const card = randomCards[index];
-
-  if (!card) {
-    log("Erreur : carte aléatoire introuvable.");
-    return;
+function quickPayload(card, entries) {
+  return {
+    nomCarte: card.nomCarte, edition: card.edition, langue: card.langue, entries,
+    marketSnapshot: {
+      trendPrice: Number(card.trendPrice || 0), avg30: Number(card.avg30 || 0),
+      avg7: Number(card.avg7 || 0), avg1: Number(card.avg1 || 0)
+    }
+  };
+}
+async function refreshSavedObservations(result) {
+  if (Array.isArray(result.observations) && result.observations.length === result.count) {
+    appendObservations(result.observations);
+  } else {
+    // Older Vercel deployments return only count. One compact reload,
+    // without rebuilding datalists, tables or the unrelated stock data.
+    const data = await api("GET");
+    if (!Array.isArray(data.observations)) throw new Error("Enregistrement effectué, mais rechargement indisponible.");
+    replaceObservations(data.observations);
   }
-
-  const entries = randomEntriesForIndex(index);
-  const validation = validateEntriesBeforeSave(card, entries);
-
-if (validation.errors.length) {
-  log("Erreur : " + validation.errors.join(" | "));
-  return;
+  updateObservationCoverage();
+  updateSelectedCardPanel();
+  validateObservationInput();
 }
-
-if (validation.duplicates.length) {
-  log(
-    "Erreur : observation identique déjà présente aujourd'hui : " +
-    validation.duplicates.join(", ")
-  );
-  return;
-}
-
-  if (!entries.length) {
-    log("Erreur : aucun prix saisi pour cette ligne.");
-    return;
+function setPriceSaveBusy(value) {
+  priceSaveBusy = value;
+  for (const condition of conditionOrder) {
+    const input = $("price" + condition);
+    if (input) input.disabled = value;
+    randomCards.forEach((card, i) => {
+      const field = $(`random-${i}-${condition}`);
+      if (field) field.disabled = value;
+    });
   }
-
+}
+function clearQuickRow(index) {
+  for (const condition of conditionOrder) {
+    const input = $(`random-${index}-${condition}`);
+    if (input) input.value = "";
+  }
+  const card=randomCards[index];
+  if(card) card.observationCount=observationCountForCard(card);
+  validateRandomRow(index);
+}
+async function saveQuickRows(indices) {
+  if (priceSaveBusy || dataLoading) return;
+  if (!observationDataLoaded) { log("Charge d'abord les observations."); return; }
+  const rows=[];
+  for(const index of indices) {
+    const card=randomCards[index];
+    if(!card) continue;
+    const entries=randomEntriesForIndex(index);
+    if(!entries.length) continue;
+    const validation=validateEntriesBeforeSave(card,entries);
+    if(validation.errors.length||validation.duplicates.length) {
+      log(`Erreur sur ${card.nomCarte} : ${[...validation.errors,...validation.duplicates.map(x=>"doublon "+x)].join(" | ")}`);
+      return;
+    }
+    rows.push({index,payload:quickPayload(card,entries)});
+  }
+  if(!rows.length) {log("Aucun prix saisi.");return;}
+  setPriceSaveBusy(true);
+  log("Enregistrement des observations en cours…");
   try {
-    await api("POST", {
-      type: "addConditionObservations",
-      nomCarte: card.nomCarte,
-      edition: card.edition,
-      langue: card.langue,
-      entries,
-      marketSnapshot: {
-        trendPrice: Number(card.trendPrice || 0),
-        avg30: Number(card.avg30 || 0),
-        avg7: Number(card.avg7 || 0),
-        avg1: Number(card.avg1 || 0)
+    let result;
+    if(rows.length===1) result=await api("POST",{type:"addConditionObservations",...rows[0].payload});
+    else {
+      try {
+        result=await api("POST",{type:"addConditionObservationBatch",cards:rows.map(r=>r.payload)});
+      } catch(e) {
+        // Compatibility only when the old API explicitly rejects the new action.
+        // Never replay a request with an uncertain network/write result.
+        if(e.status!==400 || e.message!=="Unknown action type") throw e;
+        let saved=0;
+        for(const row of rows) {
+          const r=await api("POST",{type:"addConditionObservations",...row.payload});
+          await refreshSavedObservations(r);
+          clearQuickRow(row.index);
+          saved+=r.count;
+        }
+        log(`${saved} observation(s) enregistrée(s).`);
+        return;
       }
-    });
-
-    conditionOrder.forEach(condition => {
-      const input = $(`random-${index}-${condition}`);
-      if (input) input.value = "";
-    });
-
-    log(`${entries.length} observation(s) ajoutée(s) pour ${card.nomCarte}.`);
-    await loadData();
-  } catch (e) {
-    log("Erreur : " + e.message);
-  }
+    }
+    await refreshSavedObservations(result);
+    rows.forEach(row=>clearQuickRow(row.index));
+    log(`${result.count} observation(s) ajoutée(s) sur ${rows.length} carte(s).`);
+  } catch(e) {
+    log("Erreur : "+e.message+" — si le réseau a coupé, recharge les données avant de réessayer.");
+  } finally { setPriceSaveBusy(false); }
 }
-
-async function saveAllRandomObservations() {
-  let savedLines = 0;
-  let savedEntries = 0;
-
-  for (let i = 0; i < randomCards.length; i++) {
-    const card = randomCards[i];
-    const entries = randomEntriesForIndex(i);
-
-    if (!entries.length) continue;
-    const validation = validateEntriesBeforeSave(card, entries);
-
-if (validation.errors.length || validation.duplicates.length) {
-  log(
-    `Erreur sur ${card.nomCarte} : ` +
-    [
-      ...validation.errors,
-      ...validation.duplicates.map(x => `doublon ${x}`)
-    ].join(" | ")
-  );
-  return;
-}
-
-    await api("POST", {
-      type: "addConditionObservations",
-      nomCarte: card.nomCarte,
-      edition: card.edition,
-      langue: card.langue,
-      entries,
-      marketSnapshot: {
-        trendPrice: Number(card.trendPrice || 0),
-        avg30: Number(card.avg30 || 0),
-        avg7: Number(card.avg7 || 0),
-        avg1: Number(card.avg1 || 0)
-      }
-    });
-
-    savedLines++;
-    savedEntries += entries.length;
-
-    conditionOrder.forEach(condition => {
-      const input = $(`random-${i}-${condition}`);
-      if (input) input.value = "";
-    });
-  }
-
-  await loadData();
-  log(`${savedEntries} observation(s) ajoutée(s) sur ${savedLines} carte(s).`);
-}
+async function saveRandomObservation(index) { return saveQuickRows([index]); }
+async function saveAllRandomObservations() { return saveQuickRows(randomCards.map((_,i)=>i)); }
 
 function analyzeDatabase() {
   const tbody = $("databaseIssuesBody");
@@ -1257,8 +1240,7 @@ function analyzeDatabase() {
     return;
   }
 
-  orphanObservations.forEach(item => {
-    tbody.innerHTML += `
+  tbody.innerHTML = orphanObservations.map(item => `
       <tr>
         <td><strong>${item.nomCarte}</strong></td>
         <td>${item.edition}</td>
@@ -1270,8 +1252,7 @@ function analyzeDatabase() {
           </button>
         </td>
       </tr>
-    `;
-  });
+    `).join("");
 
   log(`${orphanObservations.length} entrée(s) orpheline(s) détectée(s).`);
 }
@@ -1309,7 +1290,11 @@ function loadSettings() {
 }
 
 async function api(method, body) {
-  const response = await fetch($("apiUrl").value.trim(), {
+  const url = $("apiUrl").value.trim();
+  const endpoint = method === "GET"
+    ? url + (url.includes("?") ? "&" : "?") + "admin=1"
+    : url;
+  const response = await fetch(endpoint, {
     method,
     headers: {
       "Content-Type": "application/json",
@@ -1320,8 +1305,7 @@ async function api(method, body) {
 
   const text = await response.text();
 
-  console.log("HTTP", response.status);
-  console.log(text);
+
 
   if (!text.trim()) {
     throw new Error(`Réponse vide (HTTP ${response.status})`);
@@ -1332,21 +1316,25 @@ async function api(method, body) {
   try {
     data = JSON.parse(text);
   } catch (e) {
-    throw new Error(`JSON invalide : ${text}`);
+    throw new Error(`JSON invalide : ${text.slice(0, 200)}`);
   }
 
   if (!response.ok || !data.ok) {
-    throw new Error(data.error || `Erreur HTTP ${response.status}`);
+    const error = new Error(data.error || `Erreur HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
   }
 
   return data;
 }
 
 async function loadData() {
+  if (dataLoading || priceSaveBusy) return;
+  dataLoading = true;
   try {
     const data = await api("GET");
     trackedCards = data.trackedCards || [];
-    observations = data.observations || [];
+    replaceObservations(data.observations || []);
     observationDataLoaded = true;
     renderTrackedCards();
     renderTrackedStats();
@@ -1357,7 +1345,7 @@ async function loadData() {
     if (!stockBusy) await refreshStocks();
   } catch (e) {
     log("Erreur : " + e.message);
-  }
+  } finally { dataLoading = false; }
 }
 
 async function loadPortfolio() {
@@ -1453,6 +1441,7 @@ function rebuildSelectableCards() {
 function buildSuggestions() {
   const datalist = $("cardSuggestions");
   datalist.innerHTML = "";
+  const fragment = typeof document.createDocumentFragment === "function" ? document.createDocumentFragment() : datalist;
   cardSuggestionMap = new Map();
 
   allSelectableCards.forEach(card => {
@@ -1464,9 +1453,10 @@ function buildSuggestions() {
 
     const option = document.createElement("option");
     option.value = label;
-    datalist.appendChild(option);
+    fragment.appendChild(option);
   });
 
+  if (fragment !== datalist) datalist.appendChild(fragment);
   if (allSelectableCards.length) {
     $("searchHint").textContent =
       `${allSelectableCards.length} carte(s) disponible(s) dans la recherche.`;
@@ -1532,8 +1522,7 @@ function matchingObservationsForCurrentCard() {
     edition: $("edition").value,
     langue: $("langue").value
   };
-  const key = cardKey(temp);
-  return observations.filter(obs => cardKey(obs) === key);
+  return observationsForCard(temp);
 }
 
 function updateSelectedCardPanel() {
@@ -1548,7 +1537,7 @@ function updateSelectedCardPanel() {
     return;
   }
 
-  const obs = observations.filter(o => cardKey(o) === cardKey(current));
+  const obs = observationsForCard(current);
   const counts = Object.fromEntries(conditionOrder.map(c => [c, 0]));
   obs.forEach(o => { if (counts[o.condition] !== undefined) counts[o.condition]++; });
 
@@ -1582,7 +1571,7 @@ function validateObservationInput() {
   }
 
   const warnings = [];
-  const obs = matchingObservationsForCurrentCard();
+  const obs = matchingObservationsForCurrentCard().filter(o => o.source !== CHEAP_DEFAULT_SOURCE);
 
   values.forEach(v => {
     const duplicate = obs.find(o =>
@@ -1651,8 +1640,8 @@ function getTodayDate() {
 function hasDuplicateObservation(card, condition, price) {
   const today = getTodayDate();
 
-  return observations.some(obs =>
-    cardKey(obs) === cardKey(card) &&
+  return observationsForCard(card).some(obs =>
+    obs.source !== CHEAP_DEFAULT_SOURCE &&
     obs.condition === condition &&
     Number(obs.observedMinPrice || 0) === Number(price) &&
     (obs.observationDate || obs.date || "") === today
@@ -1677,6 +1666,9 @@ function validateEntriesBeforeSave(card, entries) {
 }
 
 async function addObservation() {
+  if (priceSaveBusy || dataLoading) return;
+  if (!observationDataLoaded) {log("Charge d'abord les observations.");return;}
+  setPriceSaveBusy(true);
   try {
     if (!$("nomCarte").value.trim()) throw new Error("Carte manquante.");
     if (!$("edition").value.trim()) throw new Error("Édition manquante.");
@@ -1714,7 +1706,7 @@ if (validation.duplicates.length) {
   );
 }
 
-    await api("POST", {
+    const result = await api("POST", {
       type: "addConditionObservations",
       nomCarte: $("nomCarte").value,
       edition: $("edition").value,
@@ -1728,19 +1720,18 @@ if (validation.duplicates.length) {
       }
     });
 
+    await refreshSavedObservations(result);
     conditionOrder.forEach(condition => {
       const input = $("price" + condition);
       if (input) input.value = "";
     });
 
-    await loadData();
-    updateSelectedCardPanel();
     validateObservationInput();
 
     log(`${entries.length} observation(s) ajoutée(s) dans GitHub.`);
   } catch (e) {
     log("Erreur : " + e.message);
-  }
+  } finally { setPriceSaveBusy(false); }
 }
 
 async function saveTrackedCard() {
@@ -1802,13 +1793,13 @@ function renderTrackedCards() {
       `${a.nomCarte} ${a.edition} ${a.langue}`.localeCompare(`${b.nomCarte} ${b.edition} ${b.langue}`)
     );
 
-  filtered.forEach(card => {
+  tbody.innerHTML = filtered.map(card => {
     const modeLabel =
   (card.priceMode || "automatic") === "manual"
     ? "🔴 Manuelle"
     : "🟢 Automatique";
 
-    tbody.innerHTML += `
+    return `
       <tr>
         <td><strong>${card.nomCarte || "-"}</strong></td>
         <td>${card.edition || "-"}</td>
@@ -1818,7 +1809,7 @@ function renderTrackedCards() {
         <td><button onclick="deleteTrackedCard('${card.id}')">Supprimer</button></td>
       </tr>
     `;
-  });
+  }).join("");
 }
 
 
@@ -1880,6 +1871,7 @@ function refreshStockHints() {
 function buildStockSuggestions() {
   const datalist = $("stockCardSuggestions");
   datalist.innerHTML = "";
+  const fragment = typeof document.createDocumentFragment === "function" ? document.createDocumentFragment() : datalist;
   stockSuggestionMap = new Map();
   const unique = new Map();
   for (const card of allSelectableCards) {
@@ -1892,9 +1884,11 @@ function buildStockSuggestions() {
     stockSuggestionMap.set(label,card);
     const option = document.createElement("option");
     option.value = label;
-    datalist.appendChild(option);
+    fragment.appendChild(option);
   }
+  if (fragment !== datalist) datalist.appendChild(fragment);
 }
+
 function handleStockSearchInput() {
   const card = stockSuggestionMap.get($("stockCardSearch").value) || null;
   if (stockBusy) {

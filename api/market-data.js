@@ -2,8 +2,10 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 const {
   loadMarketObservations,
+  loadAdminObservations,
   loadTrackedMarketCards,
   addMarketObservation,
+  addMarketObservations,
   deleteMarketObservation,
   deleteMarketObservations,
   deleteCardObservations,
@@ -116,8 +118,11 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method === "GET") {
-  const observations = await loadMarketObservations();
-const trackedCards = await loadTrackedMarketCards();
+  const compact = req.query?.admin === "1" || new URL(req.url || "/", "https://localhost").searchParams.get("admin") === "1";
+  const [observations, trackedCards] = await Promise.all([
+    compact ? loadAdminObservations() : loadMarketObservations(),
+    loadTrackedMarketCards()
+  ]);
 
 return res.status(200).json({
   ok: true,
@@ -152,28 +157,32 @@ return res.status(200).json({
     observation
   });
 }
-      if (body.type === "addConditionObservations") {
-  const entries = Array.isArray(body.entries)
-    ? body.entries
-    : [];
-
-  const observations = entries.map(entry =>
-    cleanObservation({
-      ...body,
-      condition: entry.condition,
-      observedMinPrice: entry.observedMinPrice
-    })
-  );
-
-  for (const observation of observations) {
-    await addMarketObservation(observation);
-  }
-
-  return res.status(200).json({
-    ok: true,
-    count: observations.length
-  });
-}
+      if (body.type === "addConditionObservations" || body.type === "addConditionObservationBatch") {
+        const cards = body.type === "addConditionObservationBatch" ? body.cards : [body];
+        if (!Array.isArray(cards) || !cards.length || cards.length > 3) {
+          return res.status(400).json({ok:false,error:"Invalid card batch"});
+        }
+        const observations = [];
+        const seen = new Set();
+        for (const card of cards) {
+          if (!card || ![card.nomCarte,card.edition,card.langue].every(x=>typeof x==="string" && x.trim()) ||
+              !Array.isArray(card.entries) || !card.entries.length || card.entries.length>6) {
+            return res.status(400).json({ok:false,error:"Invalid card or entries"});
+          }
+          for (const entry of card.entries) {
+            if (!entry || !["PO","PL","LP","GD","EX","NM"].includes(entry.condition) ||
+                !Number.isFinite(Number(entry.observedMinPrice)) || Number(entry.observedMinPrice)<=0) {
+              return res.status(400).json({ok:false,error:"Invalid condition or price"});
+            }
+            const key = JSON.stringify([card.nomCarte,card.edition,card.langue,entry.condition].map(x=>x.trim().toLowerCase()));
+            if (seen.has(key)) return res.status(400).json({ok:false,error:"Duplicate condition in batch"});
+            seen.add(key);
+            observations.push(cleanObservation({...card,id:undefined,condition:entry.condition,observedMinPrice:entry.observedMinPrice}));
+          }
+        }
+        await addMarketObservations(observations);
+        return res.status(200).json({ok:true,count:observations.length,observations});
+      }
 
       if (body.type === "deleteObservation") {
   await deleteMarketObservation(body.id);
