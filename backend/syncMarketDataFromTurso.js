@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const {realObservations} = require("./initializeCheapCards");
 
 const {
     loadMarketObservations,
@@ -68,14 +69,17 @@ async function main() {
     }
 
 
+    // Les forfaits sont visibles via l’API Administration mais ne sont
+    // pas des observations de marché et ne doivent pas entraîner le modèle.
+    const genuine = realObservations(observations);
     writeJson(
         OBSERVATIONS_PATH,
-        observations
+        genuine
     );
 
 
     console.log(
-        `Observations synchronisées : ${observations.length}`
+        `Observations réelles synchronisées : ${genuine.length} (forfaits exclus : ${observations.length - genuine.length})`
     );
 
 
