@@ -4,9 +4,9 @@
     "vaevictis asmadi|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"vaevictis asmadi\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 30.16
       },
       "calibrationAnchors": {
@@ -94,8 +94,8 @@
       "referenceIdentity": "[\"chain lightning\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 9.61
+        "date": "2026-12-20",
+        "anchor": 9.1
       },
       "calibrationAnchors": {
         "2026-10-02": {
@@ -107,7 +107,7 @@
           "anchor": 10.52
         }
       },
-      "referenceMarketAnchorPrice": 9.61,
+      "referenceMarketAnchorPrice": 9.1,
       "expectedReference": {
         "nomCarte": "Chain Lightning",
         "edition": "Legends",
@@ -120,7 +120,7 @@
         "NM": {
           "observedPrice": 2.9671,
           "observedMinPrice": 2.95,
-          "projectedPrice": 3.0381,
+          "projectedPrice": 2.8768,
           "observationCount": 2,
           "historicalRatioCount": 2,
           "lastObservedPrice": 2.98,
@@ -129,7 +129,7 @@
         "EX": {
           "observedPrice": 2.3571,
           "observedMinPrice": 1.5,
-          "projectedPrice": 2.483,
+          "projectedPrice": 2.3513,
           "observationCount": 2,
           "historicalRatioCount": 2,
           "lastObservedPrice": 3,
@@ -138,7 +138,7 @@
         "GD": {
           "observedPrice": 2.0657,
           "observedMinPrice": 1.5,
-          "projectedPrice": 2.1607,
+          "projectedPrice": 2.0461,
           "observationCount": 2,
           "historicalRatioCount": 2,
           "lastObservedPrice": 2.49,
@@ -147,7 +147,7 @@
         "LP": {
           "observedPrice": 1.7143,
           "observedMinPrice": 1.5,
-          "projectedPrice": 1.7309,
+          "projectedPrice": 1.639,
           "observationCount": 2,
           "historicalRatioCount": 2,
           "lastObservedPrice": 1.5,
@@ -156,7 +156,7 @@
         "PL": {
           "observedPrice": 2,
           "observedMinPrice": 2,
-          "projectedPrice": 2.0468,
+          "projectedPrice": 1.9382,
           "observationCount": 2,
           "historicalRatioCount": 2,
           "lastObservedPrice": 2,
@@ -165,7 +165,7 @@
         "PO": {
           "observedPrice": 1.4257,
           "observedMinPrice": 1.34,
-          "projectedPrice": 1.4662,
+          "projectedPrice": 1.3884,
           "observationCount": 2,
           "historicalRatioCount": 2,
           "lastObservedPrice": 1.49,
@@ -241,7 +241,7 @@
       "referenceIdentity": "[\"scarwood goblins\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 0.36
       },
       "calibrationAnchors": {
@@ -456,10 +456,15 @@
       "referenceIdentity": "[\"acid rain\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 81.27
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-19": {
+          "date": "2026-12-19",
+          "anchor": 81.27
+        }
+      },
       "referenceMarketAnchorPrice": 81.27,
       "expectedReference": {
         "nomCarte": "Acid Rain",
@@ -467,19 +472,79 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 23.8,
+          "observedMinPrice": 23.8,
+          "projectedPrice": 23.8,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 23.8,
+          "lastObservationDate": "2026-12-19"
+        },
+        "EX": {
+          "observedPrice": 23.92,
+          "observedMinPrice": 23.92,
+          "projectedPrice": 23.92,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 23.92,
+          "lastObservationDate": "2026-12-19"
+        },
+        "GD": {
+          "observedPrice": 19.9,
+          "observedMinPrice": 19.9,
+          "projectedPrice": 19.9,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 19.9,
+          "lastObservationDate": "2026-12-19"
+        },
+        "LP": {
+          "observedPrice": 20.99,
+          "observedMinPrice": 20.99,
+          "projectedPrice": 20.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 20.99,
+          "lastObservationDate": "2026-12-19"
+        },
+        "PL": {
+          "observedPrice": 17.99,
+          "observedMinPrice": 17.99,
+          "projectedPrice": 17.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 17.99,
+          "lastObservationDate": "2026-12-19"
+        },
+        "PO": {
+          "observedPrice": 18.81,
+          "observedMinPrice": 18.81,
+          "projectedPrice": 18.81,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 18.81,
+          "lastObservationDate": "2026-12-19"
+        }
+      }
     },
     "adun oakenshield|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"adun oakenshield\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 52.71
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-19": {
+          "date": "2026-12-19",
+          "anchor": 52.71
+        }
+      },
       "referenceMarketAnchorPrice": 52.71,
       "expectedReference": {
         "nomCarte": "Adun Oakenshield",
@@ -487,19 +552,70 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 11.49,
+          "observedMinPrice": 11.49,
+          "projectedPrice": 11.49,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 11.49,
+          "lastObservationDate": "2026-12-19"
+        },
+        "EX": {
+          "observedPrice": 10.99,
+          "observedMinPrice": 10.99,
+          "projectedPrice": 10.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 10.99,
+          "lastObservationDate": "2026-12-19"
+        },
+        "GD": {
+          "observedPrice": 10.43,
+          "observedMinPrice": 10.43,
+          "projectedPrice": 10.43,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 10.43,
+          "lastObservationDate": "2026-12-19"
+        },
+        "LP": {
+          "observedPrice": 10.99,
+          "observedMinPrice": 10.99,
+          "projectedPrice": 10.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 10.99,
+          "lastObservationDate": "2026-12-19"
+        },
+        "PL": {
+          "observedPrice": 10,
+          "observedMinPrice": 10,
+          "projectedPrice": 10,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 10,
+          "lastObservationDate": "2026-12-19"
+        }
+      }
     },
     "al-abara's carpet|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"al-abara's carpet\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 32.1
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-19": {
+          "date": "2026-12-19",
+          "anchor": 32.1
+        }
+      },
       "referenceMarketAnchorPrice": 32.1,
       "expectedReference": {
         "nomCarte": "Al-abara's Carpet",
@@ -507,19 +623,70 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 8,
+          "observedMinPrice": 8,
+          "projectedPrice": 8,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 8,
+          "lastObservationDate": "2026-12-19"
+        },
+        "EX": {
+          "observedPrice": 5.9,
+          "observedMinPrice": 5.9,
+          "projectedPrice": 5.9,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 5.9,
+          "lastObservationDate": "2026-12-19"
+        },
+        "GD": {
+          "observedPrice": 5,
+          "observedMinPrice": 5,
+          "projectedPrice": 5,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 5,
+          "lastObservationDate": "2026-12-19"
+        },
+        "LP": {
+          "observedPrice": 6.29,
+          "observedMinPrice": 6.29,
+          "projectedPrice": 6.29,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 6.29,
+          "lastObservationDate": "2026-12-19"
+        },
+        "PL": {
+          "observedPrice": 5.5,
+          "observedMinPrice": 5.5,
+          "projectedPrice": 5.5,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 5.5,
+          "lastObservationDate": "2026-12-19"
+        }
+      }
     },
     "all hallow's eve|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"all hallow's eve\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 379.09
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-19": {
+          "date": "2026-12-19",
+          "anchor": 379.09
+        }
+      },
       "referenceMarketAnchorPrice": 379.09,
       "expectedReference": {
         "nomCarte": "All Hallow's Eve",
@@ -527,19 +694,79 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 125,
+          "observedMinPrice": 125,
+          "projectedPrice": 125,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 125,
+          "lastObservationDate": "2026-12-19"
+        },
+        "EX": {
+          "observedPrice": 110,
+          "observedMinPrice": 110,
+          "projectedPrice": 110,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 110,
+          "lastObservationDate": "2026-12-19"
+        },
+        "GD": {
+          "observedPrice": 100,
+          "observedMinPrice": 100,
+          "projectedPrice": 100,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 100,
+          "lastObservationDate": "2026-12-19"
+        },
+        "LP": {
+          "observedPrice": 90,
+          "observedMinPrice": 90,
+          "projectedPrice": 90,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 90,
+          "lastObservationDate": "2026-12-19"
+        },
+        "PL": {
+          "observedPrice": 109.89,
+          "observedMinPrice": 109.89,
+          "projectedPrice": 109.89,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 109.89,
+          "lastObservationDate": "2026-12-19"
+        },
+        "PO": {
+          "observedPrice": 89,
+          "observedMinPrice": 89,
+          "projectedPrice": 89,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 89,
+          "lastObservationDate": "2026-12-19"
+        }
+      }
     },
     "angus mackenzie|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"angus mackenzie\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 151.72
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-19": {
+          "date": "2026-12-19",
+          "anchor": 151.72
+        }
+      },
       "referenceMarketAnchorPrice": 151.72,
       "expectedReference": {
         "nomCarte": "Angus Mackenzie",
@@ -547,19 +774,70 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 37,
+          "observedMinPrice": 37,
+          "projectedPrice": 37,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 37,
+          "lastObservationDate": "2026-12-19"
+        },
+        "EX": {
+          "observedPrice": 31,
+          "observedMinPrice": 31,
+          "projectedPrice": 31,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 31,
+          "lastObservationDate": "2026-12-19"
+        },
+        "GD": {
+          "observedPrice": 31.56,
+          "observedMinPrice": 31.56,
+          "projectedPrice": 31.56,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 31.56,
+          "lastObservationDate": "2026-12-19"
+        },
+        "LP": {
+          "observedPrice": 25.42,
+          "observedMinPrice": 25.42,
+          "projectedPrice": 25.42,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 25.42,
+          "lastObservationDate": "2026-12-19"
+        },
+        "PL": {
+          "observedPrice": 28,
+          "observedMinPrice": 28,
+          "projectedPrice": 28,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 28,
+          "lastObservationDate": "2026-12-19"
+        }
+      }
     },
     "arcades sabboth|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"arcades sabboth\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 40.76
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-19": {
+          "date": "2026-12-19",
+          "anchor": 40.76
+        }
+      },
       "referenceMarketAnchorPrice": 40.76,
       "expectedReference": {
         "nomCarte": "Arcades Sabboth",
@@ -567,19 +845,79 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 4.52,
+          "observedMinPrice": 4.52,
+          "projectedPrice": 4.52,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 4.52,
+          "lastObservationDate": "2026-12-19"
+        },
+        "EX": {
+          "observedPrice": 3,
+          "observedMinPrice": 3,
+          "projectedPrice": 3,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 3,
+          "lastObservationDate": "2026-12-19"
+        },
+        "GD": {
+          "observedPrice": 3.3,
+          "observedMinPrice": 3.3,
+          "projectedPrice": 3.3,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 3.3,
+          "lastObservationDate": "2026-12-19"
+        },
+        "LP": {
+          "observedPrice": 2.98,
+          "observedMinPrice": 2.98,
+          "projectedPrice": 2.98,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 2.98,
+          "lastObservationDate": "2026-12-19"
+        },
+        "PL": {
+          "observedPrice": 1.98,
+          "observedMinPrice": 1.98,
+          "projectedPrice": 1.98,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 1.98,
+          "lastObservationDate": "2026-12-19"
+        },
+        "PO": {
+          "observedPrice": 1.9,
+          "observedMinPrice": 1.9,
+          "projectedPrice": 1.9,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 1.9,
+          "lastObservationDate": "2026-12-19"
+        }
+      }
     },
     "arena of the ancients|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"arena of the ancients\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 30.5
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-19": {
+          "date": "2026-12-19",
+          "anchor": 30.5
+        }
+      },
       "referenceMarketAnchorPrice": 30.5,
       "expectedReference": {
         "nomCarte": "Arena of the Ancients",
@@ -587,20 +925,57 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 4,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 6.99,
+          "observedMinPrice": 6.99,
+          "projectedPrice": 6.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 6.99,
+          "lastObservationDate": "2026-12-19"
+        },
+        "EX": {
+          "observedPrice": 5.49,
+          "observedMinPrice": 5.49,
+          "projectedPrice": 5.49,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 5.49,
+          "lastObservationDate": "2026-12-19"
+        },
+        "LP": {
+          "observedPrice": 5.48,
+          "observedMinPrice": 5.48,
+          "projectedPrice": 5.48,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 5.48,
+          "lastObservationDate": "2026-12-19"
+        },
+        "PL": {
+          "observedPrice": 5.47,
+          "observedMinPrice": 5.47,
+          "projectedPrice": 5.47,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 5.47,
+          "lastObservationDate": "2026-12-19"
+        }
+      }
     },
     "ball lightning|the dark italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"ball lightning\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 41.32
+        "date": "2026-12-20",
+        "anchor": 40.26
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 41.32,
+      "referenceMarketAnchorPrice": 40.26,
       "expectedReference": {
         "nomCarte": "Ball Lightning",
         "edition": "The Dark",
@@ -616,11 +991,11 @@
       "referenceIdentity": "[\"bartel runeaxe\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 20.88
+        "date": "2026-12-20",
+        "anchor": 20.97
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 20.88,
+      "referenceMarketAnchorPrice": 20.97,
       "expectedReference": {
         "nomCarte": "Bartel Runeaxe",
         "edition": "Legends",
@@ -636,7 +1011,7 @@
       "referenceIdentity": "[\"blood moon\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 70.16
       },
       "calibrationAnchors": {},
@@ -656,7 +1031,7 @@
       "referenceIdentity": "[\"boris devilboon\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 22.17
       },
       "calibrationAnchors": {},
@@ -674,9 +1049,9 @@
     "caverns of despair|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"caverns of despair\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 54.41
       },
       "calibrationAnchors": {},
@@ -696,7 +1071,7 @@
       "referenceIdentity": "[\"chains of mephistopheles\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 971.05
       },
       "calibrationAnchors": {},
@@ -716,7 +1091,7 @@
       "referenceIdentity": "[\"chromium\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 56.98
       },
       "calibrationAnchors": {},
@@ -736,7 +1111,7 @@
       "referenceIdentity": "[\"city of shadows\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 48.63
       },
       "calibrationAnchors": {},
@@ -754,9 +1129,9 @@
     "concordant crossroads|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"concordant crossroads\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 90.16
       },
       "calibrationAnchors": {},
@@ -776,7 +1151,7 @@
       "referenceIdentity": "[\"dakkon blackblade\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 53.42
       },
       "calibrationAnchors": {},
@@ -796,7 +1171,7 @@
       "referenceIdentity": "[\"disharmony\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 45.8
       },
       "calibrationAnchors": {},
@@ -814,13 +1189,13 @@
     "divine intervention|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"divine intervention\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
-        "anchor": 103.92
+        "date": "2026-12-20",
+        "anchor": 104.4
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 103.92,
+      "referenceMarketAnchorPrice": 104.4,
       "expectedReference": {
         "nomCarte": "Divine Intervention",
         "edition": "Legends",
@@ -836,11 +1211,11 @@
       "referenceIdentity": "[\"dust to dust\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 18.34
+        "date": "2026-12-20",
+        "anchor": 18.09
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 18.34,
+      "referenceMarketAnchorPrice": 18.09,
       "expectedReference": {
         "nomCarte": "Dust to Dust",
         "edition": "The Dark",
@@ -856,11 +1231,11 @@
       "referenceIdentity": "[\"elves of deep shadow\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 27.61
+        "date": "2026-12-20",
+        "anchor": 26.92
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 27.61,
+      "referenceMarketAnchorPrice": 26.92,
       "expectedReference": {
         "nomCarte": "Elves of Deep Shadow",
         "edition": "The Dark",
@@ -876,7 +1251,7 @@
       "referenceIdentity": "[\"eureka\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 403.41
       },
       "calibrationAnchors": {},
@@ -896,7 +1271,7 @@
       "referenceIdentity": "[\"falling star\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 142.77
       },
       "calibrationAnchors": {},
@@ -916,7 +1291,7 @@
       "referenceIdentity": "[\"field of dreams\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 105.58
       },
       "calibrationAnchors": {},
@@ -936,7 +1311,7 @@
       "referenceIdentity": "[\"firestorm phoenix\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 26.66
       },
       "calibrationAnchors": {},
@@ -956,7 +1331,7 @@
       "referenceIdentity": "[\"goblin wizard\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 64.07
       },
       "calibrationAnchors": {},
@@ -976,7 +1351,7 @@
       "referenceIdentity": "[\"gravity sphere\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 44.21
       },
       "calibrationAnchors": {},
@@ -996,7 +1371,7 @@
       "referenceIdentity": "[\"greed\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 53.09
       },
       "calibrationAnchors": {},
@@ -1016,11 +1391,11 @@
       "referenceIdentity": "[\"gwendlyn di corci\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 180.03
+        "date": "2026-12-20",
+        "anchor": 182.42
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 180.03,
+      "referenceMarketAnchorPrice": 182.42,
       "expectedReference": {
         "nomCarte": "Gwendlyn Di Corci",
         "edition": "Legends",
@@ -1036,7 +1411,7 @@
       "referenceIdentity": "[\"halfdane\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 27.41
       },
       "calibrationAnchors": {},
@@ -1054,9 +1429,9 @@
     "hazezon tamar|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"hazezon tamar\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 118.43
       },
       "calibrationAnchors": {},
@@ -1074,9 +1449,9 @@
     "hell's caretaker|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"hell's caretaker\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 30.91
       },
       "calibrationAnchors": {},
@@ -1096,7 +1471,7 @@
       "referenceIdentity": "[\"hellfire\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 96.32
       },
       "calibrationAnchors": {},
@@ -1114,13 +1489,13 @@
     "in the eye of chaos|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"in the eye of chaos\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
-        "anchor": 96.35
+        "date": "2026-12-20",
+        "anchor": 98.82
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 96.35,
+      "referenceMarketAnchorPrice": 98.82,
       "expectedReference": {
         "nomCarte": "In the Eye of Chaos",
         "edition": "Legends",
@@ -1136,7 +1511,7 @@
       "referenceIdentity": "[\"jacques le vert\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 28.48
       },
       "calibrationAnchors": {},
@@ -1156,7 +1531,7 @@
       "referenceIdentity": "[\"jovial evil\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 24.63
       },
       "calibrationAnchors": {},
@@ -1176,7 +1551,7 @@
       "referenceIdentity": "[\"karakas\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 48.33
       },
       "calibrationAnchors": {},
@@ -1196,7 +1571,7 @@
       "referenceIdentity": "[\"killer bees\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 37.3
       },
       "calibrationAnchors": {},
@@ -1216,11 +1591,11 @@
       "referenceIdentity": "[\"knowledge vault\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 35.32
+        "date": "2026-12-20",
+        "anchor": 37.24
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 35.32,
+      "referenceMarketAnchorPrice": 37.24,
       "expectedReference": {
         "nomCarte": "Knowledge Vault",
         "edition": "Legends",
@@ -1236,7 +1611,7 @@
       "referenceIdentity": "[\"kobold overlord\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 60.8
       },
       "calibrationAnchors": {},
@@ -1256,7 +1631,7 @@
       "referenceIdentity": "[\"lady caleria\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 22.42
       },
       "calibrationAnchors": {},
@@ -1276,7 +1651,7 @@
       "referenceIdentity": "[\"lady evangela\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 36.51
       },
       "calibrationAnchors": {},
@@ -1296,7 +1671,7 @@
       "referenceIdentity": "[\"land equilibrium\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 89.01
       },
       "calibrationAnchors": {},
@@ -1316,7 +1691,7 @@
       "referenceIdentity": "[\"land tax\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 56.06
       },
       "calibrationAnchors": {},
@@ -1336,7 +1711,7 @@
       "referenceIdentity": "[\"land's edge\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 35.52
       },
       "calibrationAnchors": {},
@@ -1354,9 +1729,9 @@
     "lifeblood|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"lifeblood\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 25.65
       },
       "calibrationAnchors": {},
@@ -1376,7 +1751,7 @@
       "referenceIdentity": "[\"living plane\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 176.63
       },
       "calibrationAnchors": {},
@@ -1396,7 +1771,7 @@
       "referenceIdentity": "[\"livonya silone\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 31.76
       },
       "calibrationAnchors": {},
@@ -1414,9 +1789,9 @@
     "mana drain|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"mana drain\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 166.61
       },
       "calibrationAnchors": {},
@@ -1434,13 +1809,13 @@
     "mana matrix|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"mana matrix\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
-        "anchor": 49.28
+        "date": "2026-12-20",
+        "anchor": 48.25
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 49.28,
+      "referenceMarketAnchorPrice": 48.25,
       "expectedReference": {
         "nomCarte": "Mana Matrix",
         "edition": "Legends",
@@ -1456,11 +1831,11 @@
       "referenceIdentity": "[\"mana vortex\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 16.73
+        "date": "2026-12-20",
+        "anchor": 16.66
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 16.73,
+      "referenceMarketAnchorPrice": 16.66,
       "expectedReference": {
         "nomCarte": "Mana Vortex",
         "edition": "The Dark",
@@ -1476,7 +1851,7 @@
       "referenceIdentity": "[\"master of the hunt\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 27.67
       },
       "calibrationAnchors": {},
@@ -1496,11 +1871,11 @@
       "referenceIdentity": "[\"maze of ith\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 28.72
+        "date": "2026-12-20",
+        "anchor": 30.75
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 28.72,
+      "referenceMarketAnchorPrice": 30.75,
       "expectedReference": {
         "nomCarte": "Maze of Ith",
         "edition": "The Dark",
@@ -1516,7 +1891,7 @@
       "referenceIdentity": "[\"mirror universe\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 225.14
       },
       "calibrationAnchors": {},
@@ -1536,7 +1911,7 @@
       "referenceIdentity": "[\"moat\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 813.93
       },
       "calibrationAnchors": {},
@@ -1554,9 +1929,9 @@
     "nebuchadnezzar|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"nebuchadnezzar\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 22.62
       },
       "calibrationAnchors": {},
@@ -1576,7 +1951,7 @@
       "referenceIdentity": "[\"nether void\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 369.19
       },
       "calibrationAnchors": {},
@@ -1596,7 +1971,7 @@
       "referenceIdentity": "[\"nicol bolas\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 107.63
       },
       "calibrationAnchors": {},
@@ -1616,7 +1991,7 @@
       "referenceIdentity": "[\"north star\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 25.35
       },
       "calibrationAnchors": {},
@@ -1636,7 +2011,7 @@
       "referenceIdentity": "[\"nova pentacle\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 23.26
       },
       "calibrationAnchors": {},
@@ -1654,9 +2029,9 @@
     "palladia-mors|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"palladia-mors\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 37.82
       },
       "calibrationAnchors": {},
@@ -1676,11 +2051,11 @@
       "referenceIdentity": "[\"pendelhaven\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 23.35
+        "date": "2026-12-20",
+        "anchor": 22.02
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 23.35,
+      "referenceMarketAnchorPrice": 22.02,
       "expectedReference": {
         "nomCarte": "Pendelhaven",
         "edition": "Legends",
@@ -1696,7 +2071,7 @@
       "referenceIdentity": "[\"pixie queen\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 33.78
       },
       "calibrationAnchors": {},
@@ -1716,7 +2091,7 @@
       "referenceIdentity": "[\"planar gate\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 43.09
       },
       "calibrationAnchors": {},
@@ -1736,11 +2111,11 @@
       "referenceIdentity": "[\"preacher\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 29.41
+        "date": "2026-12-20",
+        "anchor": 29.71
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 29.41,
+      "referenceMarketAnchorPrice": 29.71,
       "expectedReference": {
         "nomCarte": "Preacher",
         "edition": "The Dark",
@@ -1756,11 +2131,11 @@
       "referenceIdentity": "[\"ragnar\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 25.59
+        "date": "2026-12-20",
+        "anchor": 26.07
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 25.59,
+      "referenceMarketAnchorPrice": 26.07,
       "expectedReference": {
         "nomCarte": "Ragnar",
         "edition": "Legends",
@@ -1776,7 +2151,7 @@
       "referenceIdentity": "[\"ramses overdark\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 32.41
       },
       "calibrationAnchors": {},
@@ -1796,7 +2171,7 @@
       "referenceIdentity": "[\"rasputin dreamweaver\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 107.74
       },
       "calibrationAnchors": {},
@@ -1814,9 +2189,9 @@
     "recall|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"recall\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 105.58
       },
       "calibrationAnchors": {},
@@ -1836,7 +2211,7 @@
       "referenceIdentity": "[\"reset\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 21.44
       },
       "calibrationAnchors": {},
@@ -1856,7 +2231,7 @@
       "referenceIdentity": "[\"reverberation\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 21.32
       },
       "calibrationAnchors": {},
@@ -1876,7 +2251,7 @@
       "referenceIdentity": "[\"ring of immortals\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 21.42
       },
       "calibrationAnchors": {},
@@ -1896,7 +2271,7 @@
       "referenceIdentity": "[\"rohgahh of kher keep\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 35.25
       },
       "calibrationAnchors": {},
@@ -1916,7 +2291,7 @@
       "referenceIdentity": "[\"season of the witch\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 20.63
       },
       "calibrationAnchors": {},
@@ -1936,7 +2311,7 @@
       "referenceIdentity": "[\"sol'kanar the swamp king\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 45.95
       },
       "calibrationAnchors": {},
@@ -1956,11 +2331,11 @@
       "referenceIdentity": "[\"spinal villain\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 24.92
+        "date": "2026-12-20",
+        "anchor": 25.07
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 24.92,
+      "referenceMarketAnchorPrice": 25.07,
       "expectedReference": {
         "nomCarte": "Spinal Villain",
         "edition": "Legends",
@@ -1974,13 +2349,13 @@
     "spirit link|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"spirit link\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
-        "anchor": 22.12
+        "date": "2026-12-20",
+        "anchor": 26.18
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 22.12,
+      "referenceMarketAnchorPrice": 26.18,
       "expectedReference": {
         "nomCarte": "Spirit Link",
         "edition": "Legends",
@@ -1996,7 +2371,7 @@
       "referenceIdentity": "[\"storm world\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 38.75
       },
       "calibrationAnchors": {},
@@ -2016,7 +2391,7 @@
       "referenceIdentity": "[\"sword of the ages\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 69.08
       },
       "calibrationAnchors": {},
@@ -2034,9 +2409,9 @@
     "sylvan library|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"sylvan library\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 173.06
       },
       "calibrationAnchors": {},
@@ -2056,11 +2431,11 @@
       "referenceIdentity": "[\"telekinesis\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 30.66
+        "date": "2026-12-20",
+        "anchor": 31.3
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 30.66,
+      "referenceMarketAnchorPrice": 31.3,
       "expectedReference": {
         "nomCarte": "Telekinesis",
         "edition": "Legends",
@@ -2076,11 +2451,11 @@
       "referenceIdentity": "[\"tetsuo umezawa\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 60.92
+        "date": "2026-12-20",
+        "anchor": 59.83
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 60.92,
+      "referenceMarketAnchorPrice": 59.83,
       "expectedReference": {
         "nomCarte": "Tetsuo Umezawa",
         "edition": "Legends",
@@ -2096,7 +2471,7 @@
       "referenceIdentity": "[\"the abyss\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 688.25
       },
       "calibrationAnchors": {},
@@ -2116,7 +2491,7 @@
       "referenceIdentity": "[\"the tabernacle at pendrell vale\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 2670.61
       },
       "calibrationAnchors": {},
@@ -2136,7 +2511,7 @@
       "referenceIdentity": "[\"the wretched\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 24.52
       },
       "calibrationAnchors": {},
@@ -2156,7 +2531,7 @@
       "referenceIdentity": "[\"thunder spirit\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 134.78
       },
       "calibrationAnchors": {},
@@ -2174,9 +2549,9 @@
     "time elemental|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"time elemental\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 25.16
       },
       "calibrationAnchors": {},
@@ -2196,11 +2571,11 @@
       "referenceIdentity": "[\"tormod's crypt\",\"the dark\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
-        "anchor": 28.18
+        "date": "2026-12-20",
+        "anchor": 27.07
       },
       "calibrationAnchors": {},
-      "referenceMarketAnchorPrice": 28.18,
+      "referenceMarketAnchorPrice": 27.07,
       "expectedReference": {
         "nomCarte": "Tormod's Crypt",
         "edition": "The Dark",
@@ -2216,7 +2591,7 @@
       "referenceIdentity": "[\"underworld dreams\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 76.43
       },
       "calibrationAnchors": {},
@@ -2234,9 +2609,9 @@
     "whirling dervish|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"whirling dervish\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 25.58
       },
       "calibrationAnchors": {},
@@ -2254,9 +2629,9 @@
     "willow satyr|legends italian|italian": {
       "modelType": "italian_observation_proxy",
       "referenceIdentity": "[\"willow satyr\",\"legends\",\"\"]",
-      "referenceFound": false,
+      "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-18",
+        "date": "2026-12-20",
         "anchor": 48.71
       },
       "calibrationAnchors": {},
@@ -2276,7 +2651,7 @@
       "referenceIdentity": "[\"winds of change\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 25.62
       },
       "calibrationAnchors": {},
@@ -2296,7 +2671,7 @@
       "referenceIdentity": "[\"xira arien\",\"legends\",\"\"]",
       "referenceFound": true,
       "lastVerifiedReference": {
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "anchor": 20.57
       },
       "calibrationAnchors": {},
