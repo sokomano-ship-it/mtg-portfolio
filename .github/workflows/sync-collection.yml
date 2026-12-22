@@ -100,6 +100,9 @@ jobs:
             git push origin HEAD:main
           fi
 
+      - name: Rebuild radar external enrichment and stock diagnostic
+        run: node backend/updateExternalMarketRadar.js --rebuild-only
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 

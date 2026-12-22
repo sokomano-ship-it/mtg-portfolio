@@ -33,6 +33,7 @@ function page(file, options={}) {
       let data;
       if(String(url).endsWith("cards.json"))data={cards};
       else if(String(url).endsWith("watchlist.json"))data={watchlistCards:options.watchlist||cards};
+      else if(String(url).endsWith("radar-stock-priorities.json"))data=options.radarPriorities||{};
       else if(String(url).includes("stock=1")){
         if(opts.method==="GET")data={ok:true,stocks:storedStocks.map(s=>({...s}))};
         else{
@@ -156,7 +157,7 @@ test("stock queue selects five, independent of price queue and price drafts",asy
   assert.equal(p.element("random-0-NM").value,"12.34");
   assert.match(p.element("stockStatus").textContent,/2 stock/);
 });
-test("stock priority uses oldest due observations after never-observed impressions",async()=>{
+test("stock priority completes the census before any repeat",async()=>{
   const older={...whale,nomCarte:"Older",cardmarketId:202,trendPrice:8};
   const newer={...whale,nomCarte:"Newer",cardmarketId:203,trendPrice:1000};
   const p=page("admin.html",{cards:[whale,sol,older,newer],stocks:[
@@ -167,7 +168,7 @@ test("stock priority uses oldest due observations after never-observed impressio
   await p.run("loadPortfolio()");
   await p.run("loadData()");
   await p.run("loadStockPriority()");
-  assert.deepEqual(JSON.parse(p.run("JSON.stringify(stockCards.map(c=>c.nomCarte))")),["Sol Ring","Older","Newer","Great Whale"]);
+  assert.deepEqual(JSON.parse(p.run("JSON.stringify(stockCards.map(c=>c.nomCarte))")),["Sol Ring"]);
 });
 
 test("FWB uses Revised proxy only for eligibility, higher own estimate wins, and Crusade qualifies without product ID",async()=>{
@@ -220,4 +221,31 @@ test("FWB can use its published Revised reference if Revised is absent from watc
   assert.equal(p.run("stockCards.length"),1);
   assert.equal(p.run("stockCards[0].marketValue"),7);
   assert.equal(p.run("stockCards[0].stockPriceSource"),"Trend Revised (référence FWB)");
+});
+
+test("first pass includes explicitly tracked below 5 or without price, not untracked bulk; no repeat fills unused slots",async()=>{
+  const cheap={...whale,nomCarte:"Cheap tracked",trendPrice:.12};
+  const missing={...whale,nomCarte:"Unknown tracked",cardmarketId:null,trendPrice:null};
+  const bulk={...whale,nomCarte:"Ordinary bulk",trendPrice:.03};
+  const p=page("admin.html",{cards:[whale,sol,cheap,bulk],trackedCards:[cheap,missing],stocks:[
+    {...whale,observationDate:"2020-01-01",availableCount:300},
+    {...sol,observationDate:"2020-01-01",availableCount:20}
+  ]});
+  await p.run("loadPortfolio()");await p.run("loadData()");await p.run("loadStockPriority()");
+  assert.deepEqual(JSON.parse(p.run("JSON.stringify(stockCards.map(c=>c.nomCarte))")),["Cheap tracked","Unknown tracked"]);
+  assert.equal(p.run("stockCards[1].marketValue"),0);
+});
+test("after complete coverage only meaningful price signals, a measured drop or expensive old stock return",async()=>{
+  const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
+  const ago=n=>new Date(Date.parse(date)-n*86400000).toISOString().slice(0,10);
+  const a={...whale,nomCarte:"US lead",trendPrice:25}, b={...whale,nomCarte:"Stock drop",trendPrice:15},
+    c={...whale,nomCarte:"Ordinary",trendPrice:15}, d={...sol,nomCarte:"Big",trendPrice:200},
+    e={...whale,nomCarte:"Too recent",trendPrice:40}, f={...b,nomCarte:"Only tiny drop"};
+  const key=c=>JSON.stringify([c.nomCarte.toLowerCase(),c.edition.toLowerCase()]);
+  const stock=(c,n,count)=>({...c,observationDate:ago(n),availableCount:count});
+  const p=page("admin.html",{cards:[a,b,c,d,e,f],stocks:[stock(a,31,50),stock(b,65,60),stock(b,90,100),
+    stock(c,400,80),stock(d,181,4),stock(e,5,50),stock(f,90,1),stock(f,100,2)],
+    radarPriorities:{asOf:date,signals:{[key(a)]:{score:4,reason:"Hausse US avant Europe"},[key(e)]:{score:4,reason:"Récent"}}}});
+  await p.run("loadPortfolio()");await p.run("loadData()");await p.run("loadStockPriority()");
+  assert.deepEqual(JSON.parse(p.run("JSON.stringify(stockCards.map(c=>c.nomCarte))")),["US lead","Stock drop","Big"]);
 });

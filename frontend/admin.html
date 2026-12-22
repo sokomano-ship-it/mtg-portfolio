@@ -153,7 +153,7 @@
 <div class="admin-card" id="stockSection">
 <h2>1c. Disponibilité Cardmarket — 5 cartes</h2>
 <p class="muted">Relevés de stock indépendants des prix. Nombre total d'exemplaires en vente pour une même impression, toutes langues et tous états, sans foil.</p>
-<p class="muted">Sélection priorisée : prix de référence strictement supérieur à 5 €. Trend Cardmarket de la même impression en priorité ; pour les FWB sans Trend propre, référence Revised et, si plus élevée, estimation NM/EX propre à la FWB fondée sur des observations. Sans Trend fiable (ex. Crusade), estimation ou relevé propre à la carte. D'abord les impressions jamais relevées, puis les relevés les plus anciens (au moins 30 jours).</p>
+<p class="muted">D'abord un relevé pour chaque impression suivie (même sans prix), ainsi que les cartes possédées de plus de 5 €. Ensuite, uniquement des relectures occasionnelles : hausse de prix significative (30 j minimum entre deux stocks), baisse de stock observée d'au moins 20 % et 3 ex. (60 j), ou carte de 100 € et plus (180 j). Même impression et variantes distinctes, langues regroupées. Le prix de référence conserve les règles FWB existantes.</p>
 <button id="loadStockPriorityButton" onclick="loadStockPriority()">📦 Proposer 5 stocks à relever</button>
 <p class="muted" id="stockPriorityHint">Charge les données et le portefeuille, puis propose les cartes.</p>
 <div class="obs-table-wrapper">
@@ -1987,13 +1987,13 @@ function renderStockCards() {
     };
     cell(card.nomCarte);
     cell(card.edition);
-    const priceCell=cell(card.marketValue.toFixed(2)+" €");
+    const priceCell=cell(card.marketValue>0?card.marketValue.toFixed(2)+" €":"—");
     const priceSource=document.createElement("div");
     priceSource.className="muted";
     priceSource.textContent=card.stockPriceSource;
     priceCell.appendChild(priceSource);
     const hint=cell(stockHint(card)); hint.id="stock-hint-"+i;
-    cell(card.stockLast ? `Relevé ancien · ${card.stockDays} jours` : "Premier relevé");
+    cell(card.stockLast ? `${card.selectionReason} · ${card.stockDays} j` : "Premier relevé");
     const input=document.createElement("input");
     input.type="number"; input.id="stock-quantity-"+i; input.min="0"; input.max="1000000000"; input.step="1";
     input.placeholder="—"; input.className="random-price"; input.setAttribute("aria-label", "Stock total "+card.nomCarte+" "+card.edition);
@@ -2101,33 +2101,66 @@ async function loadStockPriority() {
     // A newly tracked special card can already have observations before the next daily export.
     const candidates=[...watch,...allSelectableCards.filter(c=>!publishedKeys.has(cardKey(c)))
       .map(c=>({...c,trendPrice:null,cardmarketId:null}))];
-    const today=Date.parse(stockToday());
-    const lastByPrinting=new Map();
-    for (const row of stockObservations) {
+    const date=stockToday(), today=Date.parse(date);
+    const trackedKeys=new Set(trackedCards.map(stockKey));
+    const histories=new Map();
+    for(const row of stockObservations) {
       const key=stockKey(row);
-      if(!lastByPrinting.has(key)||row.observationDate>lastByPrinting.get(key).observationDate)
-        lastByPrinting.set(key,row);
+      if(!histories.has(key)) histories.set(key,[]);
+      histories.get(key).push(row);
     }
+    for(const rows of histories.values()) rows.sort((a,b)=>b.observationDate.localeCompare(a.observationDate));
     for(const card of candidates) {
       if(!card.nomCarte || !card.edition || !card.langue || !known.has(cardKey(card))) continue;
       const price=stockEligibilityPrice(card,revised,observationIndex);
-      if(!price||!(price.value>5)) continue;
       const key=stockKey(card);
-      const last=lastByPrinting.get(key);
-      const days=last?(today-Date.parse(last.observationDate))/86400000:Infinity;
-      if(days<30) continue;
-      if(!eligible.has(key) || price.value>eligible.get(key).marketValue)
-        eligible.set(key,{...card,marketValue:price.value,stockPriceSource:price.source,stockDays:days,stockLast:last?.observationDate||"",
-          selectionReason:last?`Stock : dernier relevé ${last.observationDate}`:"Premier relevé de stock"});
+      if(!trackedKeys.has(key)&&!(price?.value>5)) continue;
+      const history=histories.get(key)||[], last=history[0];
+      const days=last?Math.floor((today-Date.parse(last.observationDate))/86400000):Infinity;
+      const value=price?.value||0;
+      if(!eligible.has(key)||value>eligible.get(key).marketValue)
+        eligible.set(key,{...card,marketValue:value,stockPriceSource:price?.source||"Prix de référence indisponible",
+          stockDays:days,stockLast:last?.observationDate||"",history,selectionReason:"Premier relevé"});
     }
-    const next=[...eligible.values()].sort((a,b)=>a.stockLast.localeCompare(b.stockLast)||b.marketValue-a.marketValue||
-      stockKey(a).localeCompare(stockKey(b))).slice(0,5);
+    const all=[...eligible.values()];
+    const missing=all.filter(c=>!c.stockLast);
+    let next, due=0, signalStatus="";
+    if(missing.length) {
+      // Finish the initial census before proposing any repeat, including cheap tracked cards.
+      next=missing.sort((a,b)=>b.marketValue-a.marketValue||stockKey(a).localeCompare(stockKey(b))).slice(0,5);
+    } else {
+      let signals={};
+      try {
+        const res=await fetch("data/radar-stock-priorities.json",{cache:"no-store"});
+        if(!res.ok)throw new Error("Radar indisponible");
+        const data=await res.json();
+        const age=(today-Date.parse(data.asOf))/86400000;
+        if(!Number.isFinite(age)||age<0||age>7||!data.signals)throw new Error("Radar périmé");
+        signals=data.signals;
+      } catch(e) {signalStatus=" · Signaux Radar indisponibles ou anciens.";}
+      const repeat=[];
+      for(const c of all) {
+        const signal=signals[stockKey(c)], [last,previous]=c.history;
+        const decline=previous&&previous.observationDate!==last.observationDate&&previous.availableCount>0&&
+          previous.availableCount-last.availableCount>=3&&last.availableCount<=0.8*previous.availableCount;
+        let rank=0;
+        if(c.stockDays>=30&&signal?.score>=2) {rank=3+signal.score;c.selectionReason=signal.reason;}
+        else if(c.stockDays>=60&&decline) {rank=2;c.selectionReason="Baisse de stock observée ≥ 20 %";}
+        else if(c.stockDays>=180&&c.marketValue>=100) {rank=1;c.selectionReason="Carte ≥ 100 €";}
+        if(rank) repeat.push({...c,rank});
+      }
+      due=repeat.length;
+      next=repeat.sort((a,b)=>b.rank-a.rank||b.stockDays-a.stockDays||b.marketValue-a.marketValue||
+        stockKey(a).localeCompare(stockKey(b))).slice(0,5);
+    }
+    // Do not store large observation arrays in the editable queue.
+    next=next.map(({history,...card})=>card);
     const drafts=stockCards.some((c,i)=> $("stock-quantity-"+i)?.value.trim());
     if(drafts && !confirm("Remplacer les cartes de stock et effacer uniquement les saisies de stock non enregistrées ?")) return;
     stockCards=next;
     renderStockCards();
-    $("stockPriorityHint").textContent=`${eligible.size} impression(s) éligible(s) · ${next.length} proposée(s).`;
-    stockStatus(next.length ? "Saisis uniquement le nombre d'exemplaires disponibles." : "Aucun stock à relever (prix de référence > 5 €, jamais relevé ou relevé datant de 30 jours).");
+    $("stockPriorityHint").textContent=`${eligible.size-missing.length} / ${eligible.size} impressions avec au moins un stock · ${missing.length?missing.length+" premiers relevés restants":due+" relectures prioritaires"} · ${next.length} proposée(s).${signalStatus}`;
+    stockStatus(next.length ? "Saisis uniquement le nombre d'exemplaires disponibles." : "Aucun stock prioritaire à relever actuellement.");
   } catch(e) {stockStatus("Erreur stock : "+e.message);}
   finally {setStockBusy(false);}
 }

@@ -1059,6 +1059,12 @@ placeholder="Gain lot >=5"
         <div id="opportunities-status">
             Chargement du Radar...
         </div>
+        <p class="section-help">Le stock indique uniquement le dernier relevé réel (toutes langues et états, hors foil). Deux relevés permettent une variation datée, pas une tendance quotidienne ni un volume vendu. Aucun effet sur le score ou le prix estimé.</p>
+        <details id="radar-backtest" class="radar-backtest">
+            <summary>Diagnostic statistique — efficacité historique des signaux</summary>
+            <div id="radar-backtest-content" class="section-help">Ouvrir pour charger les résultats.</div>
+        </details>
+
 
         <div
             id="radar-level-toolbar"
@@ -1446,6 +1452,7 @@ placeholder="Gain lot >=5"
 
 <script src="api-adapter.js"></script>
 <script src="script.js"></script>
+<script src="radar-backtest.js"></script>
 
 </body>
 </html>

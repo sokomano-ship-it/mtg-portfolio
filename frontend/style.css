@@ -5729,3 +5729,10 @@ body.edition-checklist-page .checklist-wrap h2 {margin-top:0;}
 @media(max-width:1050px){.chart-card .mtg-fusion-layout .mtg-fusion-row{grid-template-columns:minmax(175px,.7fr) minmax(0,1.3fr)!important}.chart-card .mtg-fusion-layout .mtg-fusion-movers{grid-column:1/-1}}
 @media(max-width:680px){.chart-card .mtg-fusion-layout .mtg-fusion-row{grid-template-columns:minmax(0,1fr)!important}.chart-card .mtg-fusion-layout .mtg-fusion-movers{grid-column:auto}.chart-card .mtg-fusion-layout .mtg-fusion-summary,.chart-card .mtg-fusion-layout .mtg-fusion-movers>.portfolio-movers{min-height:0}}
 
+
+/* Radar: text-only stock and statistical diagnostics */
+.radar-stock-info { color: #a6b8d0; line-height: 1.35; margin-top: 4px; white-space: normal; }
+.radar-backtest { margin: 8px 0 14px; padding: 10px 12px; border: 1px solid #36485d; border-radius: 6px; }
+.radar-backtest summary { cursor: pointer; font-weight: 600; }
+.radar-backtest table { width: 100%; font-size: .82rem; border-collapse: collapse; }
+.radar-backtest th, .radar-backtest td { text-align: left; padding: 6px; border-bottom: 1px solid #36485d; }

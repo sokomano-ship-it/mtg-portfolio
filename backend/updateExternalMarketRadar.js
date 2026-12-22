@@ -3,6 +3,10 @@ const path = require("path");
 const https = require("https");
 const zlib = require("zlib");
 const db = require("./turso");
+const {loadStocks,stockKey}=require("./marketStockStore");
+const {stockSummaries,enrichStock,priorities}=require("./analytics/radarStock");
+const {exactVariant,reconcile,safeEntry}=require("./analytics/radarIdentity");
+const {backtest}=require("./analytics/radarBacktest");
 const { parser } = require("stream-json");
 const { pick } = require("stream-json/filters/pick.js");
 const { streamObject } = require("stream-json/streamers/stream-object.js");
@@ -190,7 +194,7 @@ function keyOf(row) {
 
 function round(value, digits = 2) {
 
-    return Number.isFinite(Number(value))
+    return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))
         ? Number(Number(value).toFixed(digits))
         : null;
 }
@@ -1304,6 +1308,7 @@ async function buildMappings(
             );
 
         let card = null;
+        let variant = exactVariant(printing,[]);
 
 
         if (code) {
@@ -1350,6 +1355,7 @@ const matches =
         );
 
 
+            variant = exactVariant(printing,matches);
             const wantedLanguage =
     normalizeLanguage(
         printing.langue
@@ -1426,9 +1432,8 @@ if (
         }
 
 
-        let mcmId =
-            card?.identifiers?.mcmId ||
-            null;
+        if (variant) card=variant.card;
+        let mcmId = variant ? variant.productId : (card?.identifiers?.mcmId || null);
 
 
         /*
@@ -1440,7 +1445,7 @@ if (
          *
          * Aucun fallback vers Revised.
          */
-        if (!mcmId) {
+        if (!mcmId && (!variant || CM_EXPANSION_FALLBACK[normalize(printing.edition)])) {
 
             const expansionId =
                 CM_EXPANSION_FALLBACK[
@@ -1471,6 +1476,8 @@ if (
                         String(
                             candidates[0].idProduct
                         );
+                    if(variant){variant.verified=true;variant.proof="exact-cm-catalogue";}
+
                 }
             }
         }
@@ -1492,6 +1499,8 @@ if (
                         ?.tcgplayerProductId ||
                     null,
 
+                radarIdentityVersion:2,
+                ...(variant?{variantVerified:variant.verified,variantProof:variant.proof||null,collectorNumber:variant.collectorNumber||null}:{}),
                 setCode:
                     code,
                 mappingStatus:
@@ -2942,7 +2951,7 @@ mappedTcg = 0;
             mappings.get(key);
 
 
-        const entry =
+        let entry =
             history.cards[key] ||
             {
                 nomCarte:
@@ -2960,8 +2969,7 @@ mappedTcg = 0;
             };
 
 
-        entry.mapping =
-            mapping;
+        entry = reconcile(entry,mapping,today,printing);
 
 
         if (mapping?.mtgjsonUuid) {
@@ -3091,8 +3099,7 @@ mappedTcg = 0;
         }
 
 
-        history.cards[key] =
-            entry;
+        history.cards[key] = safeEntry(printing,entry);
     }
 
 
@@ -3150,6 +3157,16 @@ writeJson(
 }
 
 
+// On push-only rebuilds, never use legacy variant mappings or pre-correction dates.
+const asOf=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
+const validHistory={...history,cards:{}};
+for(const row of printings) {
+    const key=keyOf(row);
+    if(history.cards[key]) validHistory.cards[key]=safeEntry(row,history.cards[key]);
+}
+let stockData=null;
+try {stockData=stockSummaries(await loadStocks(db),asOf);}
+catch(error){console.warn("Radar stock indisponible :",error.message);}
 /*
  * =========================================================
  * MOMENTUM V2
@@ -3159,101 +3176,24 @@ writeJson(
  * =========================================================
  */
 
-const uniqueMomentumEntries =
-    [
-        ...new Map(
-            radar.rows.map(
-                row => [
-                    [
-                        normalize(row.nomCarte),
-                        normalize(row.edition)
-                    ].join("||"),
-                    row
-                ]
-            )
-        ).values()
-    ];
-
-
-const tcgMetricsByKey =
-    new Map();
-
-const cardmarketMetricsByKey =
-    new Map();
-
-
-const tcg14Values = [];
-const cardmarket14Values = [];
-
-
-for (
-    const row of
-    uniqueMomentumEntries
-) {
-
-    const historyEntry =
-        history.cards[
-            keyOf(row)
-        ] || {};
-
-
-    const tcgMetrics =
-        accelerationMetrics(
-            historyEntry.tcg || []
-        );
-
-
-    const cardmarketMetrics =
-        accelerationMetrics(
-            historyEntry.cardmarket || []
-        );
-
-
-    const momentumKey =
-        [
-            normalize(row.nomCarte),
-            normalize(row.edition)
-        ].join("||");
-
-
-    tcgMetricsByKey.set(
-        momentumKey,
-        tcgMetrics
-    );
-
-
-    cardmarketMetricsByKey.set(
-        momentumKey,
-        cardmarketMetrics
-    );
-
-
-    if (
-        tcgMetrics.available &&
-        Number.isFinite(
-            tcgMetrics.trend14
-        )
-    ) {
-
-        tcg14Values.push(
-            tcgMetrics.trend14
-        );
+const tcgMetricsByKey=new Map(), cardmarketMetricsByKey=new Map();
+const tcg14Values=[],cardmarket14Values=[];
+for(const [source,field,map,values] of [
+    ["tcg","tcgplayerProductId",tcgMetricsByKey,tcg14Values],
+    ["cardmarket","cardmarketProductId",cardmarketMetricsByKey,cardmarket14Values]
+]) {
+    const samples=new Map();
+    for(const row of printings) {
+        const key=keyOf(row), entry=validHistory.cards[key]||{};
+        const series=entry[source]||[], metrics=accelerationMetrics(series);
+        map.set(key,metrics);
+        const id=entry.mapping?.[field];
+        if(!id||!metrics.available||!Number.isFinite(metrics.trend14))continue;
+        const previous=samples.get(String(id));
+        if(!previous||series.length>previous.length)samples.set(String(id),{length:series.length,value:metrics.trend14});
     }
-
-
-    if (
-        cardmarketMetrics.available &&
-        Number.isFinite(
-            cardmarketMetrics.trend14
-        )
-    ) {
-
-        cardmarket14Values.push(
-            cardmarketMetrics.trend14
-        );
-    }
+    values.push(...[...samples.values()].map(s=>s.value));
 }
-
 
 const tcgMomentumThresholds = {
 
@@ -3326,9 +3266,7 @@ console.log(
         radar.rows.map(row => {
 
             const entry =
-                history.cards[
-                    keyOf(row)
-                ] || {};
+                validHistory.cards[keyOf(row)] || {};
 
 
             const tcgOneDay = detectTcgOneDaySpike(entry.tcg || [], fx);
@@ -3366,11 +3304,7 @@ console.log(
                 null;
 
 
-                const momentumKey =
-    [
-        normalize(row.nomCarte),
-        normalize(row.edition)
-    ].join("||");
+                const momentumKey = keyOf(row);
 
 
 const tcgMomentum =
@@ -3398,8 +3332,11 @@ const tcgPriceEur =
         : null;
 
 
+const datesComparable=entry.tcg?.length&&entry.cardmarket?.length&&
+    Math.abs(Date.parse(entry.tcg.at(-1).date)-Date.parse(entry.cardmarket.at(-1).date))<=3*86400000&&
+    [entry.tcg.at(-1).date,entry.cardmarket.at(-1).date].every(d=>Date.parse(asOf)-Date.parse(d)<=7*86400000&&d<=asOf);
 const usEuPct =
-    Number.isFinite(tcgPriceEur) &&
+    datesComparable && Number.isFinite(tcgPriceEur) &&
     tcgPriceEur > 0 &&
     Number.isFinite(
         Number(cardmarketTrend)
@@ -3513,6 +3450,7 @@ if (
 
                 marketRadar: {
 
+    stock: enrichStock(stockData?.get(stockKey(row))||null,entry.cardmarket||[]),
     finalSignal: tcgOneDay.eligible ? tcgOneDay.signal : finalSignal,
     underlyingTrendSignal: finalSignal,
     tcgOneDay,
@@ -3535,6 +3473,7 @@ if (
 
     tcg: {
                         ...tcg,
+                        latestDate: entry.tcg?.at(-1)?.date||null,
 
                         currentPriceUsd:
                             round(
@@ -3554,6 +3493,7 @@ if (
 
                     cardmarket: {
                         ...cardmarket,
+                        latestDate: entry.cardmarket?.at(-1)?.date||null,
 
                         cardmarketTrend,
 
@@ -3616,9 +3556,22 @@ if (
 
     radar.summary ||= {};
     radar.summary.total = radar.rows.length;
-    radar.summary.tcgOneDayAlerts = radar.rows.filter(row => row.marketRadar?.tcgOneDay?.eligible).length;
+    radar.summary.tcgOneDayAlerts = new Set(radar.rows.filter(row => row.marketRadar?.tcgOneDay?.eligible).map(stockKey)).size;
     radar.summary.externalOnly = radar.rows.filter(row => row.externalOnly).length;
 
+    radar.stockStatus=stockData===null?"unavailable":"available";
+    radar.stockAsOf=asOf;
+    writeJson(path.join(ROOT,"frontend","data","radar-stock-priorities.json"),priorities(radar.rows,asOf));
+    if(REBUILD_ONLY) {
+        try {
+            const radarStocks=stockData===null?null:new Map(printings.map(row=>[stockKey(row),stockData.get(stockKey(row))]).filter(([,stock])=>stock));
+            const report=backtest(validHistory,{stockSummaries:radarStocks});
+            writeJson(path.join(ROOT,"frontend","data","radar-backtest.json"),report);
+        } catch(error) {
+            console.warn("Backtest Radar indisponible :",error.message);
+            writeJson(path.join(ROOT,"frontend","data","radar-backtest.json"),{error:"Calcul indisponible"});
+        }
+    }
     writeJson(
         RADAR_PATH,
         radar

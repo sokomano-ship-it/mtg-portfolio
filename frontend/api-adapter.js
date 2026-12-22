@@ -36,6 +36,8 @@ window.apiAdapter = {
             generatedAt: data.generatedAt || null,
             historyStartDate:
                 data.historyStartDate || null,
+            stockStatus: data.stockStatus || "unavailable",
+            stockAsOf: data.stockAsOf || null,
             methodology:
                 data.methodology || {}
         };

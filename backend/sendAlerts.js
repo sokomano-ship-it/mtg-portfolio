@@ -1,6 +1,7 @@
 const nodemailer = require("nodemailer");
 const fs = require("fs");
 const path = require("path");
+const {stockKey}=require("./marketStockStore");
 
 const radarPath = path.join(
     __dirname,
@@ -168,10 +169,8 @@ function getMarketTrend(
     }
 
 
-    const value =
-        Number(
-            horizon.trendPct
-        );
+    if(horizon.trendPct===null||horizon.trendPct===undefined||horizon.trendPct==="")return null;
+    const value = Number(horizon.trendPct);
 
 
     return Number.isFinite(value)
@@ -300,7 +299,7 @@ function getExternalRadarAssessment(
 
     const nonNegative =
         value =>
-            Number.isFinite(
+            value!==null&&value!==undefined&&value!==""&&Number.isFinite(
                 Number(value)
             ) &&
             Number(value) >= 0;
@@ -680,18 +679,13 @@ function getRadarAlerts(radarRows) {
     }
 
 
-    return [
-        ...grouped.values()
-    ]
-        .sort(
-            (a, b) =>
-                b.score -
-                a.score
-        )
-        .slice(
-            0,
-            20
-        );
+    const distinct=new Map();
+    for(const card of grouped.values()){
+        const key=stockKey(card), prev=distinct.get(key);
+        if(!prev||card.score>prev.score||
+           (card.score===prev.score&&Number(card.owned)>Number(prev.owned)))distinct.set(key,card);
+    }
+    return [...distinct.values()].sort((a,b)=>b.score-a.score).slice(0,20);
 }
 
 function buildRadarCardHtml(
@@ -761,9 +755,7 @@ function buildRadarCardHtml(
 
             <p>
                 <strong>Trend :</strong>
-                ${formatEuro(
-                    card.cardmarketTrend
-                )}<br>
+                ${card.cardmarketTrend!=null&&Number(card.cardmarketTrend)>0?formatEuro(card.cardmarketTrend):"—"}<br>
 
                 <strong>14j :</strong>
                 ${formatOptionalPercent(

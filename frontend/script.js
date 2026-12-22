@@ -42,6 +42,7 @@ function mtgEditionLabel(edition) {
 let allMovers = [];
 let allOpportunities = [];
 let allRadarRows = [];
+let radarStockStatus = "unavailable";
 let radarSummary = {};
 let allConvergenceRows = [];
 let currentConvergenceDisplayLevel = "strong";
@@ -10923,6 +10924,7 @@ async function loadOpportunities() {
 
         radarSummary =
             radarData?.summary || {};
+        radarStockStatus = radarData?.stockStatus||"unavailable";
 
         const historyStartDate =
             radarData?.historyStartDate ||
@@ -11851,7 +11853,7 @@ function getRadarAlertAssessment(group) {
 
     const nonNegative =
         value =>
-            Number.isFinite(
+            value !== null && value !== undefined && value !== "" && Number.isFinite(
                 Number(value)
             ) &&
             Number(value) >= 0;
@@ -12277,20 +12279,39 @@ function updateRadarLevelButtonState() {
 }
 
 
+function radarPrintingCount(groups) {
+    return new Set(groups.map(g => {
+        const edition=normalizeText(g.edition||"");
+        const canonical=({fwb:"foreign white bordered","foreign white border":"foreign white bordered",fbb:"foreign black bordered","foreign black border":"foreign black bordered"})[edition]||edition;
+        return normalizeText(g.nomCarte||"")+"||"+canonical;
+    })).size;
+}
+
+function radarStockLabel(stock,status=radarStockStatus) {
+    if(!stock)return status==="available"?"Stock : non relevé":"Stock : indisponible";
+    if(stock.count===null)return "Stock : relevé contradictoire · "+stock.date;
+    const count=Number(stock.count);
+    if(!Number.isSafeInteger(count)||count<0)return "Stock : indisponible";
+    let label="Stock : "+count.toLocaleString("fr-FR")+" ex. · "+stock.date+" · "+stock.observations+" relevé(s)";
+    if(stock.previousDate&&stock.changeCount!==null&&stock.changeCount!==undefined) {
+        const change=stock.changePct!==null&&stock.changePct!==undefined?formatRadarPercent(stock.changePct):
+            (stock.changeCount>0?"+":"")+stock.changeCount+" ex.";
+        label+=" · "+change+" depuis "+stock.previousDate+" ("+stock.intervalDays+" j)";
+    }
+    if(stock.trendChangePct!==null&&stock.trendChangePct!==undefined)
+        label+=" · Trend "+formatRadarPercent(stock.trendChangePct)+" ("+stock.trendPreviousDate+" → "+stock.trendDate+")";
+    return label;
+}
 function updateRadarLevelCounts() {
 
     const groups =
         groupRadarRows(allRadarRows);
 
     const alertCount =
-        groups.filter(
-            radarGroupHasAlert
-        ).length;
+        radarPrintingCount(groups.filter(radarGroupHasAlert));
 
     const signalCount =
-        groups.filter(
-            radarGroupHasSignal
-        ).length;
+        radarPrintingCount(groups.filter(radarGroupHasSignal));
 
     const alertElement =
         document.getElementById(
@@ -12318,8 +12339,7 @@ function updateRadarLevelCounts() {
     }
 
     if (allElement) {
-        allElement.textContent =
-            groups.length;
+        allElement.textContent = radarPrintingCount(groups);
     }
 }
 
@@ -12435,6 +12455,10 @@ function getRadarGroupValues(group) {
     const cardmarket =
         marketRadar.cardmarket || {};
 
+    function finite(value) {
+        return value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value))?Number(value):null;
+    }
+    function price(value) {const n=finite(value);return n!==null&&n>0?n:null;}
     function horizonValue(
         market,
         days
@@ -12444,32 +12468,15 @@ function getRadarGroupValues(group) {
             market.horizons?.[`${days}d`];
 
         return horizon?.available
-            ? Number(horizon.trendPct)
+            ? finite(horizon.trendPct)
             : null;
     }
 
-    const estimatedNM =
-        group.nm
-            ? Number(group.nm.latestPrice)
-            : null;
-
-    const estimatedEX =
-        group.ex
-            ? Number(group.ex.latestPrice)
-            : null;
-
-    const tcgPrice =
-        Number(tcg.currentPriceEur);
-
-    const cardmarketTrend =
-        Number(
-            cardmarket.cardmarketTrend
-        );
-
-    const usEuPct =
-        Number(
-            marketRadar.usEuPct
-        );
+    const estimatedNM=price(group.nm?.latestPrice);
+    const estimatedEX=price(group.ex?.latestPrice);
+    const tcgPrice=price(tcg.currentPriceEur);
+    const cardmarketTrend=price(cardmarket.cardmarketTrend);
+    const usEuPct=tcgPrice!==null&&cardmarketTrend!==null?finite(marketRadar.usEuPct):null;
 
     return {
 
@@ -13003,12 +13010,12 @@ function compareRadarValues(
 
 
     const validA =
-        Number.isFinite(
+        valueA!==null&&valueA!==undefined&&valueA!==""&&Number.isFinite(
             Number(valueA)
         );
 
     const validB =
-        Number.isFinite(
+        valueB!==null&&valueB!==undefined&&valueB!==""&&Number.isFinite(
             Number(valueB)
         );
 
@@ -13230,11 +13237,7 @@ if (
                     : "cartes Radar";
 
         status.textContent =
-            `${groups.length} ${label} affiché${
-                groups.length === 1
-                    ? ""
-                    : "s"
-            }`;
+            `${radarPrintingCount(groups)} impression(s) · ${groups.length} ligne(s) par langue · ${label}`;
     }
 
 
@@ -13279,6 +13282,9 @@ if (
                                     values.language ||
                                     "-"
                                 )}
+                            </div>
+                            <div class="radar-card-subline radar-stock-info">
+                                ${escapeHtml(radarStockLabel(group.marketRadar?.stock))}
                             </div>
                         </td>
 
