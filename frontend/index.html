@@ -1060,8 +1060,21 @@ placeholder="Gain lot >=5"
             Chargement du Radar...
         </div>
         <p class="section-help">Le stock indique uniquement le dernier relevé réel (toutes langues et états, hors foil). Deux relevés permettent une variation datée, pas une tendance quotidienne ni un volume vendu. Aucun effet sur le score ou le prix estimé.</p>
+        <details id="radar-catchup" class="radar-catchup">
+            <summary>Diagnostic individuel — potentiel de rattrapage US/EU</summary>
+            <div class="radar-catchup-search">
+                <label for="radar-catchup-search">Rechercher une carte
+                    <input id="radar-catchup-search" type="search" placeholder="Ex. Treachery" autocomplete="off">
+                </label>
+                <label for="radar-catchup-select">Impression
+                    <select id="radar-catchup-select"><option value="">Choisir une impression</option></select>
+                </label>
+            </div>
+            <p id="radar-catchup-status" class="section-help" role="status">Choisis une carte, ou clique son nom dans le radar.</p>
+            <div id="radar-catchup-result" aria-live="polite"></div>
+        </details>
         <details id="radar-backtest" class="radar-backtest">
-            <summary>Diagnostic statistique — efficacité historique des signaux</summary>
+            <summary>Diagnostic statistique général — efficacité historique des signaux (facultatif)</summary>
             <div id="radar-backtest-content" class="section-help">Ouvrir pour charger les résultats.</div>
         </details>
 
@@ -1453,6 +1466,7 @@ placeholder="Gain lot >=5"
 <script src="api-adapter.js"></script>
 <script src="script.js"></script>
 <script src="radar-backtest.js"></script>
+<script src="radar-catchup.js"></script>
 
 </body>
 </html>

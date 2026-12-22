@@ -849,11 +849,8 @@ function calculateSummaryPerformance(
         String(latestRow.date)
             .slice(0, 10);
 
-    const targetDate =
-        shiftIsoDate(
-            latestDate,
-            -days
-        );
+    const requestedTargetDate = shiftIsoDate(latestDate, -days);
+    let targetDate = requestedTargetDate;
 
     /*
      * Aucun calcul ne doit traverser
@@ -867,15 +864,22 @@ function calculateSummaryPerformance(
     }
 
     /*
-     * Pas de fallback :
-     * J-N doit exister exactement.
+     * Exact J-7 when available. If one (or two) daily portfolio snapshots
+     * is missing, use the preceding real snapshot, never a later one.
+     * The actual elapsed days and reference date are visibly labelled.
+     * Other horizons retain their existing exact-date policy.
      */
-    const targetRow =
-        filteredHistory.find(row =>
-            String(row.date)
-                .slice(0, 10) ===
-            targetDate
-        );
+    let targetRow = filteredHistory.find(row =>
+        String(row.date).slice(0, 10) === requestedTargetDate
+    );
+    if (!targetRow && days === 7) {
+        const earliest=shiftIsoDate(requestedTargetDate,-2);
+        targetRow=[...filteredHistory].reverse().find(row=>{
+            const date=String(row.date).slice(0,10);
+            return date<requestedTargetDate&&date>=earliest;
+        });
+        if(targetRow)targetDate=String(targetRow.date).slice(0,10);
+    }
 
     if (!targetRow) {
         return {
@@ -1115,7 +1119,10 @@ function calculateSummaryPerformance(
 
     return {
         valueChange,
-        constantChange
+        constantChange,
+        referenceDate: targetDate,
+        requestedDays: days,
+        actualDays: Math.round((Date.parse(latestDate)-Date.parse(targetDate))/86400000)
     };
 }
 
@@ -1262,9 +1269,13 @@ const formatPerformanceCell = performance => {
         const strongVariation = principal !== null && Math.abs(principal) >= 10;
         const emphasis = strongVariation ? (principal >= 0 ? ' mtg-perf-strong-up' : ' mtg-perf-strong-down') : '';
         const identical = constant !== null && total !== null && Math.abs(constant - total) < 0.005;
+        const actualDays = performance?.actualDays;
+        const alternative = principal!==null&&Number.isInteger(actualDays)&&actualDays!==performance?.requestedDays;
+        const referenceNote = alternative ? `<small class="mtg-performance-reference" title="Date cible absente ; dernier relevé réel antérieur : ${escapeHtml(performance.referenceDate)}">Réf. ${escapeHtml(performance.referenceDate.slice(8,10)+"/"+performance.referenceDate.slice(5,7))} · ${actualDays} j</small>` : "";
         return `<td class="mtg-performance-td"><div class="mtg-performance-box${emphasis}">
             <div class="mtg-performance-main ${tone(principal)}">${principal === null ? '-' : `<strong>${formatPercent(principal)}</strong>`}</div>
             ${constant !== null && total !== null && !identical ? `<small class="mtg-performance-total ${tone(total)}">Total&nbsp;${formatPercent(total)}</small>` : ''}
+            ${referenceNote}
         </div></td>`;
     };
     
@@ -1503,9 +1514,13 @@ const formatPerformanceCell = performance => {
         const strongVariation = principal !== null && Math.abs(principal) >= 10;
         const emphasis = strongVariation ? (principal >= 0 ? ' mtg-perf-strong-up' : ' mtg-perf-strong-down') : '';
         const identical = constant !== null && total !== null && Math.abs(constant - total) < 0.005;
+        const actualDays = performance?.actualDays;
+        const alternative = principal!==null&&Number.isInteger(actualDays)&&actualDays!==performance?.requestedDays;
+        const referenceNote = alternative ? `<small class="mtg-performance-reference" title="Date cible absente ; dernier relevé réel antérieur : ${escapeHtml(performance.referenceDate)}">Réf. ${escapeHtml(performance.referenceDate.slice(8,10)+"/"+performance.referenceDate.slice(5,7))} · ${actualDays} j</small>` : "";
         return `<td class="mtg-performance-td"><div class="mtg-performance-box${emphasis}">
             <div class="mtg-performance-main ${tone(principal)}">${principal === null ? '-' : `<strong>${formatPercent(principal)}</strong>`}</div>
             ${constant !== null && total !== null && !identical ? `<small class="mtg-performance-total ${tone(total)}">Total&nbsp;${formatPercent(total)}</small>` : ''}
+            ${referenceNote}
         </div></td>`;
     };
 
@@ -13265,12 +13280,12 @@ if (
                     <tr>
 
                         <td>
-                            <strong>
-                                ${escapeHtml(
-                                    values.nomCarte ||
-                                    "-"
-                                )}
-                            </strong>
+                            <button type="button" class="radar-catchup-link"
+                                data-catchup-name="${escapeHtml(values.nomCarte||"")}"
+                                data-catchup-edition="${escapeHtml(values.edition||"")}"
+                                title="Ouvrir le diagnostic individuel">
+                                ${escapeHtml(values.nomCarte||"-")}
+                            </button>
 
                             <div class="radar-card-subline">
                                 ${escapeHtml(

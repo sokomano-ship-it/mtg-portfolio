@@ -5736,3 +5736,32 @@ body.edition-checklist-page .checklist-wrap h2 {margin-top:0;}
 .radar-backtest summary { cursor: pointer; font-weight: 600; }
 .radar-backtest table { width: 100%; font-size: .82rem; border-collapse: collapse; }
 .radar-backtest th, .radar-backtest td { text-align: left; padding: 6px; border-bottom: 1px solid #36485d; }
+
+/* Diagnostic individuel du radar, sans graphique */
+.radar-catchup { margin: 8px 0 14px; padding: 12px; border: 1px solid #3b586e; border-radius: 8px; }
+.radar-catchup > summary { cursor: pointer; font-weight: 650; }
+.radar-catchup-search { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 12px 0 8px; }
+.radar-catchup-search label { display: grid; gap: 4px; min-width: 220px; flex: 1; font-size: .88rem; }
+.radar-catchup-search input, .radar-catchup-search select { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid #405876; border-radius: 5px; background: #101a2a; color: #e2e8f0; box-sizing: border-box; }
+.radar-catchup-link { appearance: none; border: 0; background: transparent; padding: 0; text-align: left; color: inherit; font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.radar-catchup-link:hover, .radar-catchup-link:focus-visible { color: #8bc7ff; }
+.catchup-title { margin: 12px 0 8px; }
+.catchup-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 8px; }
+.catchup-metric { padding: 10px; border: 1px solid #30445e; background: #142031; border-radius: 6px; display: flex; flex-direction: column; gap: 5px; }
+.catchup-metric-label { font-size: .78rem; color: #aec2d8; }
+.catchup-metric-value { font-size: 1.21rem; font-variant-numeric: tabular-nums; }
+.catchup-conditions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.catchup-condition { border: 1px solid #405876; padding: 4px 7px; border-radius: 5px; font-size: .78rem; }
+.catchup-condition.pass { color: #83d6ae; border-color: #42705a; }
+.catchup-condition.fail { color: #ffc18a; border-color: #845636; }
+.catchup-reading { color: #eec986; border-left: 3px solid #c99b4d; background: #232b36; padding: 8px 10px; font-weight: 600; }
+.catchup-stock { margin: 10px 0 8px; }
+.catchup-table-wrap { overflow-x: auto; margin: 8px 0; }
+.catchup-table-wrap table { width: 100%; border-collapse: collapse; font-size: .79rem; white-space: nowrap; }
+.catchup-table-wrap td, .catchup-table-wrap th { padding: 7px 8px; text-align: left; border-bottom: 1px solid #3a4b60; font-variant-numeric: tabular-nums; }
+.catchup-positive { color: #81d8af; }
+.catchup-negative { color: #f3999b; }
+.catchup-more { margin: 8px 0; padding: 6px; border: 1px solid #36485d; border-radius: 5px; }
+.catchup-more > summary { cursor: pointer; }
+
+.mtg-performance-reference { display: block; font-size: 10px; color: #b6c8db; line-height: 1.2; white-space: nowrap; }
