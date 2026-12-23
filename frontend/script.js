@@ -10918,20 +10918,23 @@ function setupOpportunityFilters() {
     }
 }
 
+let radarDetailsLoading=null,radarDetailsReady=false;
+function ensureRadarDetails(){
+    if(radarDetailsReady)return Promise.resolve(true);
+    if(!radarDetailsLoading)radarDetailsLoading=loadRadarDetails()
+        .then(ok=>(radarDetailsReady=ok===true,ok))
+        .finally(()=>{radarDetailsLoading=null;});
+    return radarDetailsLoading;
+}
 function loadOpportunities() {
     if (typeof window.loadRadarPurchase === "function") window.loadRadarPurchase();
     const details=document.getElementById("radar-full-details");
-    if (!details) return loadRadarDetails();
-    if (details.open) loadRadarDetails();
+    if (!details) return ensureRadarDetails();
     if (!details.dataset.loaderAttached) {
         details.dataset.loaderAttached="1";
-        details.addEventListener("toggle",()=>{
-            if(details.open&&!details.dataset.loaded) {
-                details.dataset.loaded="1";
-                loadRadarDetails();
-            }
-        });
+        details.addEventListener("toggle",()=>{if(details.open)ensureRadarDetails();});
     }
+    if (details.open) return ensureRadarDetails();
 }
 async function loadRadarDetails() {
 
@@ -10941,7 +10944,7 @@ async function loadRadarDetails() {
         );
 
     if (!status) {
-        return;
+        return false;
     }
 
     try {
@@ -10988,6 +10991,7 @@ setupRadarSorting();
         updateRadarLearningState(allRadarRows);
 
         renderRadar();
+        return true;
 
     } catch (error) {
 
@@ -10996,6 +11000,7 @@ setupRadarSorting();
         status.textContent =
             "Erreur Radar : " +
             error.message;
+        return false;
     }
 }
 

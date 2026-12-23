@@ -5780,3 +5780,32 @@ body.edition-checklist-page .checklist-wrap h2 {margin-top:0;}
 .catchup-market-link { display:inline-block; margin-top:5px; color:#91caff; font-size:.85rem; }
 .catchup-purchase-fast { color:#91caff; }
 .catchup-purchase-market { color:#c8b7f9; }
+
+/* Radar compact — la sélection complète est défilable, sans quota. */
+#tab-opportunities .radar-page-heading { margin-bottom: 8px; }
+#tab-opportunities .radar-purchase { margin: 8px 0 10px; padding: 8px 10px; border: 1px solid #3b586e; border-radius: 8px; }
+#tab-opportunities .radar-purchase > summary { cursor: pointer; font-size: .9rem; }
+.radar-purchase-status { margin-left: 8px; font-size: .78rem; color: #b6c8db; font-weight: 400; }
+#radar-purchase-list { display: block; margin-top: 6px; }
+.radar-purchase-table-wrap { max-height: 205px; max-height: min(205px, 30vh); overflow: auto; border: 1px solid #3a4b60; border-radius: 5px; scrollbar-color: #536884 #141c2a; }
+.radar-purchase-table { width: 100%; min-width: 1030px; table-layout: auto; border-collapse: separate; border-spacing: 0; font-size: .78rem; }
+.radar-purchase-table thead { position: sticky; top: 0; z-index: 1; background: #223247; }
+.radar-purchase-table th, .radar-purchase-table td { padding: 4px 8px; line-height: 1.24; vertical-align: middle; text-align: left; white-space: nowrap; border-bottom: 1px solid #2e4055; }
+.radar-purchase-table th { font-size: .72rem; color: #b9cbde; }
+.radar-purchase-table tr:hover td { background: #203047; }
+.radar-purchase-table .radar-purchase-number { text-align: right; font-variant-numeric: tabular-nums; }
+.radar-purchase-table .catchup-purchase-badge { padding: 2px 5px; font-size: .71rem; }
+.radar-purchase-subline { display: block; margin-top: 2px; font-size: .68rem; color: #a7bacd; }
+.radar-purchase-table .catchup-market-link { margin: 0; font-size: .75rem; }
+#tab-opportunities .radar-purchase-method { margin: 5px 0 0; padding: 2px 0 0; border: none; font-size: .75rem; }
+#tab-opportunities #radar-full-details { margin: 8px 0 10px; padding: 8px 10px; }
+#tab-opportunities #radar-learning-banner { margin: 6px 0; padding: 6px 10px; }
+#tab-opportunities #radar-learning-banner strong { display: inline; margin-right: 5px; }
+#tab-opportunities #radar-table-wrapper { max-height: 65vh; overflow: auto; }
+#tab-opportunities #radar-table thead { position: sticky; top: 0; z-index: 1; background: #202636; }
+#tab-opportunities #radar-table td { padding-top: 6px; padding-bottom: 6px; }
+@media(max-width: 650px) {
+    .radar-purchase-status { display: inline; margin-left: 4px; }
+    #tab-opportunities .radar-page-heading { flex-wrap: wrap; gap: 5px; }
+    .radar-purchase-table-wrap { max-height: 180px; }
+}

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>MTG Portfolio</title>
-    <link rel="stylesheet" href="style.css?v=20261121-fusion-v4">
+    <link rel="stylesheet" href="style.css?v=20261223-radar-compact">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
 /* Top 5 — styles existants, panneau fusionné via style.css */
@@ -1026,7 +1026,7 @@ placeholder="Gain lot >=5"
             <div>
                 <h2>📡 Radar d'achat</h2>
 
-                <p class="section-help">Cartes à examiner sur Cardmarket : écart US/EU inhabituel, dynamique américaine et résultats historiques comparables.</p>
+                <p class="section-help">Signaux de marché et rattrapage US/EU. Vérifie les offres avant tout achat.</p>
             </div>
 
             <div class="radar-history-info">
@@ -1038,33 +1038,13 @@ placeholder="Gain lot >=5"
 
         </div>
 
-        <section id="radar-purchase" class="radar-purchase" aria-label="Sélection d'achat">
-            <h3>Cartes à examiner</h3>
-            <p class="section-help">Une sélection commune : hausses rapides, tendances persistantes, momentum et rattrapage US/EU. Vérifie les offres avant tout achat.</p>
-            <p id="radar-purchase-status" class="section-help" role="status">Chargement à l'ouverture du radar…</p>
+        <details id="radar-purchase" class="radar-purchase" open>
+            <summary><strong>Cartes à examiner</strong> <span id="radar-purchase-status" class="radar-purchase-status" role="status">Chargement…</span></summary>
             <div id="radar-purchase-list"></div>
-            <details class="catchup-more"><summary>Critères de sélection et calcul du prix cible</summary><p id="radar-purchase-method" class="section-help"></p></details>
-        </section>
-        <details id="radar-catchup" class="radar-catchup">
-            <summary>Diagnostic individuel — potentiel de rattrapage US/EU</summary>
-            <div class="radar-catchup-search">
-                <label for="radar-catchup-search">Rechercher une carte
-                    <input id="radar-catchup-search" type="search" placeholder="Ex. Treachery" autocomplete="off">
-                </label>
-                <label for="radar-catchup-select">Impression
-                    <select id="radar-catchup-select"><option value="">Choisir une impression</option></select>
-                </label>
-            </div>
-            <p id="radar-catchup-status" class="section-help" role="status">Choisis une carte, ou clique son nom dans le radar.</p>
-            <div id="radar-catchup-result" aria-live="polite"></div>
-        </details>
-        <details id="radar-backtest" class="radar-backtest">
-            <summary>Diagnostic statistique général — efficacité historique des signaux (facultatif)</summary>
-            <div id="radar-backtest-content" class="section-help">Ouvrir pour charger les résultats.</div>
+            <details class="catchup-more radar-purchase-method"><summary>Critères de sélection et calcul du prix cible</summary><p id="radar-purchase-method" class="section-help"></p></details>
         </details>
 
-
-        <details id="radar-full-details" class="radar-catchup">
+        <details id="radar-full-details" class="radar-catchup" open>
             <summary>Radar complet — alertes de marché, filtres et historique</summary>
         <div
             id="radar-learning-banner"
@@ -1295,6 +1275,25 @@ placeholder="Gain lot >=5"
 </table>        </div>
         </details>
 
+        <details id="radar-catchup" class="radar-catchup">
+            <summary>Diagnostic individuel — potentiel de rattrapage US/EU</summary>
+            <div class="radar-catchup-search">
+                <label for="radar-catchup-search">Rechercher une carte
+                    <input id="radar-catchup-search" type="search" placeholder="Ex. Treachery" autocomplete="off">
+                </label>
+                <label for="radar-catchup-select">Impression
+                    <select id="radar-catchup-select"><option value="">Choisir une impression</option></select>
+                </label>
+            </div>
+            <p id="radar-catchup-status" class="section-help" role="status">Choisis une carte, ou clique son nom dans le radar.</p>
+            <div id="radar-catchup-result" aria-live="polite"></div>
+        </details>
+        <details id="radar-backtest" class="radar-backtest">
+            <summary>Diagnostic statistique général — efficacité historique des signaux (facultatif)</summary>
+            <div id="radar-backtest-content" class="section-help">Ouvrir pour charger les résultats.</div>
+        </details>
+
+
     </section>
 
 </section>
@@ -1469,9 +1468,9 @@ placeholder="Gain lot >=5"
 </div>
 
 <script src="api-adapter.js"></script>
-<script src="script.js"></script>
+<script src="script.js?v=20261223-radar-compact"></script>
 <script src="radar-backtest.js"></script>
-<script src="radar-catchup.js"></script>
+<script src="radar-catchup.js?v=20261223-compact"></script>
 
 </body>
 </html>

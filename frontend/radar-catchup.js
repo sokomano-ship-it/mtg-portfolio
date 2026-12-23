@@ -4,7 +4,7 @@
     select=document.getElementById("radar-catchup-select"),status=document.getElementById("radar-catchup-status"),
     result=document.getElementById("radar-catchup-result"),body=document.getElementById("radar-body");
   if(!panel||!search||!select||!status||!result)return;
-  let data=null,pending=null,activeKey=null,cards=[],purchasePage=0,purchaseData=null,purchasePending=null;
+  let data=null,pending=null,activeKey=null,cards=[],purchaseData=null,purchasePending=null;
   const purchaseStatus=document.getElementById("radar-purchase-status"),
     purchaseList=document.getElementById("radar-purchase-list"),purchaseMethod=document.getElementById("radar-purchase-method");
   const levels={priority:["Priorité renforcée (exploratoire)","catchup-purchase-priority"],potential:["Signal potentiel","catchup-purchase-potential"],fast:["Alerte rapide US","catchup-purchase-fast"],market:["Signal de marché — à vérifier","catchup-purchase-market"],watch:["À surveiller — non retenu","catchup-purchase-watch"],none:["Pas de signal d'achat","catchup-purchase-none"],unavailable:["Données insuffisantes","catchup-purchase-none"]};
@@ -63,7 +63,11 @@
     await load();
     if(activeKey!==key)return;
     if(data?.cards[key]){updateOptions(key);render(key);}
-    else result.replaceChildren(el("p","Diagnostic détaillé indisponible pour cette impression. Le signal de marché reste disponible ci-dessus.","section-help"));
+    else {
+      result.replaceChildren(el("h3",c.name+" — "+c.edition,"catchup-title"));
+      if(c.purchase)result.append(purchaseDetails(c));
+      result.append(el("p","Diagnostic statistique individuel indisponible.","section-help"));
+    }
     panel.scrollIntoView({block:"start",behavior:"smooth"});
   }
   function signalText(c){
@@ -74,36 +78,58 @@
     if(Number.isFinite(m.eu30))bits.push("Europe 30 j "+signed(m.eu30));
     return bits.join(" · ");
   }
+  function purchaseDetails(c){
+    const a=c.purchase,quick=el("div",undefined,"catchup-buy-card");
+    quick.append(purchaseBadge(a),el("p",(a.triggers||[]).join(" · ")),el("p",a.reason),el("p",signalText(c)));
+    if(["priority","potential"].includes(a.level))quick.append(el("p","Rattrapage théorique "+signed(c.current?.scenarioPct)+" · "+(a.closeCases??"—")+" cas proches à 30 j, excès médian "+signed(a.closeExcess," pts")+".","section-help"));
+    if(["priority","potential","fast","market"].includes(a.level))quick.append(el("strong",targetText(a),"catchup-buy-target"));
+    quick.append(el("p","Stock : "+stockText(c),"section-help"));
+    const link=cardmarketLink(c);if(link)quick.append(link);
+    return quick;
+  }
   function renderShortlist(){
     if(!purchaseStatus||!purchaseList||!purchaseData)return;
     purchaseList.replaceChildren();
     const p=purchaseData.purchase;
-    purchaseStatus.textContent=purchaseData.asOf+" · "+p.shortlist.length+" impression(s) à examiner · "+p.priorityCount+" priorité(s) renforcée(s). Pas de quota."+(purchaseData.catchupAvailable===false?" Rattrapage indisponible : autres signaux affichés.":"");
+    const entries=p.shortlist.map(key=>[key,purchaseData.cards[key]]).filter(([,c])=>c?.purchase);
+    purchaseStatus.textContent=purchaseData.asOf+" · "+entries.length+" impression(s) · "+p.priorityCount+" priorité(s) renforcée(s)."+(purchaseData.catchupAvailable===false?" Rattrapage indisponible.":"");
     if(purchaseMethod)purchaseMethod.textContent=p.method+" "+p.targetMethod+" Le stock reste informatif ; aucun changement du moteur de prix.";
-    if(!p.shortlist.length){
-      purchaseList.append(el("p","Aucun signal retenu aujourd’hui.","catchup-reading"));return;
+    if(!entries.length){
+      purchaseList.append(el("p","Aucun signal retenu aujourd’hui.","section-help"));return;
     }
-    const size=20,start=purchasePage*size;
-    for(const key of p.shortlist.slice(start,start+size)){
-      const c=purchaseData.cards[key];if(!c?.purchase)continue;
-      const a=c.purchase,card=el("article",undefined,"catchup-buy-card");
-      const heading=el("div",undefined,"catchup-buy-heading"),name=el("button",c.name+" — "+c.edition,"radar-catchup-link");
-      name.type="button";name.addEventListener("click",()=>openCard(key));
-      heading.append(name,purchaseBadge(a));card.append(heading);
-      card.append(el("p",(a.triggers||[]).join(" · ")));
-      card.append(el("p",signalText(c)),el("p",a.reason,"section-help"));
-      if(["priority","potential"].includes(a.level))card.append(el("p","Rattrapage théorique "+signed(c.current?.scenarioPct)+" · "+a.closeCases+" cas proches à 30 j, excès médian "+signed(a.closeExcess," pts")+".","section-help"));
-      card.append(el("strong",targetText(a),"catchup-buy-target"));
-      card.append(el("p","Stock : "+stockText(c),"section-help"));
-      const link=cardmarketLink(c);if(link)card.append(link);
-      purchaseList.append(card);
+    const wrap=el("div",undefined,"radar-purchase-table-wrap");
+    wrap.tabIndex=0;
+    wrap.setAttribute("role","region");
+    wrap.setAttribute("aria-label","Sélection complète des signaux du jour, défilement vertical et horizontal");
+    const table=el("table",undefined,"radar-purchase-table");
+    const head=el("thead"),header=el("tr");
+    for(const text of ["Carte / édition","Signal","EU (€)","US (€)","US 1 j","US 30 j","EU 30 j","Cible NM / EX","Stock","Offres"]){
+      const th=el("th",text);th.scope="col";header.append(th);
     }
-    if(p.shortlist.length>size){
-      const nav=el("div",undefined,"catchup-buy-heading"),prev=el("button","Précédent"),next=el("button","Suivant");
-      prev.type=next.type="button";prev.disabled=purchasePage===0;next.disabled=start+size>=p.shortlist.length;
-      prev.addEventListener("click",()=>{purchasePage--;renderShortlist();});next.addEventListener("click",()=>{purchasePage++;renderShortlist();});
-      nav.append(prev,el("span","Page "+(purchasePage+1)+" / "+Math.ceil(p.shortlist.length/size)),next);purchaseList.append(nav);
+    head.append(header);table.append(head);
+    const tbody=el("tbody");
+    for(const [key,c] of entries){
+      const a=c.purchase,m=a.market||c.current||{},tr=el("tr");
+      const nameCell=el("td"),name=el("button",c.name,"radar-catchup-link");
+      name.type="button";name.title="Ouvrir le diagnostic individuel";name.addEventListener("click",()=>openCard(key));
+      nameCell.append(name,el("small",c.edition,"radar-purchase-subline"));tr.append(nameCell);
+      const signal=el("td");signal.append(purchaseBadge(a));
+      const triggers=(a.triggers||[]).join(" · ");
+      if(triggers)signal.append(el("small",triggers,"radar-purchase-subline"));
+      signal.title=a.reason||"";tr.append(signal);
+      tr.append(el("td",money(m.eu),"radar-purchase-number"),el("td",money(m.us),"radar-purchase-number"));
+      for(const value of [m.us1,m.us30,m.eu30])tr.append(el("td",signed(value),"radar-purchase-number "+signClass(value)));
+      const target=el("td",undefined,"radar-purchase-number");
+      if(a.targets){
+        target.append(el("strong",money(a.targets.values?.NM)+" / "+money(a.targets.values?.EX)),el("small",a.targets.language,"radar-purchase-subline"));
+      }else{target.textContent="—";target.title=targetText(a);}
+      tr.append(target);
+      const stock=el("td",Number.isFinite(c.stock?.count)?fmt(c.stock.count," ex.",0):"—","radar-purchase-number");stock.title=stockText(c);tr.append(stock);
+      const offers=el("td"),link=cardmarketLink(c);
+      if(link){link.textContent="CM ↗";link.title="Rechercher sur Cardmarket";offers.append(link);}
+      tr.append(offers);tbody.append(tr);
     }
+    table.append(tbody);wrap.append(table);purchaseList.append(wrap);
   }
   async function loadPurchase(){
     if(!purchaseStatus)return;
@@ -188,14 +214,7 @@
     activeKey=key;result.replaceChildren();
     const m=c.current;
     result.append(el("h3",c.name+" — "+c.edition,"catchup-title"));
-    if(c.purchase){
-      const a=c.purchase,quick=el("div",undefined,"catchup-buy-card");
-      quick.append(purchaseBadge(a),el("p",a.reason),el("p",signalText(c)));
-      if(["priority","potential","fast","market"].includes(a.level))quick.append(el("strong",targetText(a),"catchup-buy-target"));
-      quick.append(el("p","Stock : "+stockText(c),"section-help"));
-      const link=cardmarketLink(c);if(link)quick.append(link);
-      result.append(quick);
-    }
+    if(c.purchase)result.append(purchaseDetails(c));
     if(!m||!Array.isArray(m.conditions)){result.append(el("p",c.reason||"Diagnostic de rattrapage indisponible.","section-help"));return;}
     const statsSection=el("details",undefined,"catchup-more");
     statsSection.append(el("summary","Données et tests statistiques détaillés"));
