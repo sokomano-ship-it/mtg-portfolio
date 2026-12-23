@@ -84,6 +84,49 @@ test("forfeit-only cheap references complete coverage but do not return in quick
   assert.equal(p.run("randomCards[0].nomCarte"),real.nomCarte);
   assert.equal(p.element("statCardsWithoutObservations").textContent,"0");
 });
+test("low own Trend with cheap observations is removed from repeats even on a large percentage anomaly",async()=>{
+  const cheap=(i,trendPrice)=>({...card(i),trendPrice,avg30:.10,avg1:.49,avg7:.14,
+    usesExternalReference:false,marketReferenceType:"same_printing_market"});
+  const cloak=cheap(0,.23),shaman=cheap(1,.16),boundary=cheap(2,.30),above=cheap(3,.31);
+  const missing=cheap(4,.05),valuable={...cheap(5,.08),nomCarte:"War Elephant (V.2)"};
+  const cards=[cloak,shaman,boundary,above,missing,valuable];
+  const observations=[cloak,shaman,boundary,above].flatMap(c=>grades.map((_,i)=>row(c,i,{observedMinPrice:.02})));
+  observations.push(row(valuable,5,{observedMinPrice:20}),row(valuable,4,{observedMinPrice:9.94}));
+  const p=page(cards,observations);
+  await p.run("loadPortfolio()");await p.run("loadData()");p.run("loadRandomCards()");
+  const selected=JSON.parse(p.run("JSON.stringify(randomCards.map(c=>c.nomCarte))"));
+  assert.equal(selected[0],missing.nomCarte);
+  assert.deepEqual(new Set(selected.slice(1)),new Set([above.nomCarte,valuable.nomCarte]));
+  assert.equal(p.element("statCardsWithoutObservations").textContent,"1");
+  assert.match(p.element("log").textContent,/3 référence.s. de faible valeur/);
+  assert.equal(p.posts.length,0);
+});
+test("missing or proxy Trend is not treated as a cheap own price; latest observations per grade protect real value",async()=>{
+  const make=(i,extra={})=>({...card(i),trendPrice:.10,avg30:.05,avg1:.40,usesExternalReference:false,...extra});
+  const proxy=make(0,{edition:"Foreign White Bordered",usesExternalReference:true,marketReferenceType:"same_card_different_printing_proxy"});
+  const missing=make(1,{trendPrice:0,nmPrice:.10});
+  const corrected=make(2),stillValuable=make(3);
+  const observations=[row(proxy,5,{observedMinPrice:.02}),row(missing,5,{observedMinPrice:.02}),
+    row(corrected,5,{observedMinPrice:10,observationDate:"2025-01-01"}),
+    row(corrected,5,{id:"new-corrected",observedMinPrice:.02,observationDate:"2026-01-01"}),
+    row(stillValuable,5,{observedMinPrice:10,observationDate:"2025-01-01"}),
+    row(stillValuable,4,{observedMinPrice:.02,observationDate:"2026-01-01"})];
+  const p=page([proxy,missing,corrected,stillValuable],observations);
+  await p.run("loadPortfolio()");await p.run("loadData()");
+  p.run("loadRandomCards()");
+  const selected=JSON.parse(p.run("JSON.stringify(randomCards.map(c=>c.nomCarte))"));
+  assert.deepEqual(new Set(selected),new Set([proxy.nomCarte,missing.nomCarte,stillValuable.nomCarte]));
+  assert.equal(p.element("statCardsWithoutObservations").textContent,"0");
+  assert.equal(p.posts.length,0);
+});
+test("when every card has an inexpensive own Trend and cheap recorded prices, no repeat is forced",async()=>{
+  const cards=[0,1,2].map(i=>({...card(i),trendPrice:.2,avg30:.1,avg1:.6}));
+  const p=page(cards,cards.map(c=>row(c,5,{observedMinPrice:.02})));
+  await p.run("loadPortfolio()");await p.run("loadData()");p.run("loadRandomCards()");
+  assert.equal(p.run("randomCards.length"),0);
+  assert.match(p.element("log").textContent,/Aucune carte prioritaire/);
+  assert.equal(p.posts.length,0);
+});
 function apiFixture(){
   const source=fs.readFileSync(path.join(__dirname,"../../api/market-data.js"),"utf8");
   const calls=[];

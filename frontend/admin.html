@@ -114,7 +114,10 @@
 <p class="muted">
   Priorité aux cartes sans observation, puis aux anomalies Cardmarket
   nécessitant un contrôle manuel, puis aux cartes pour lesquelles
-  un nouveau relevé améliorera le plus le modèle.
+  un nouveau relevé améliorera le plus le modèle. Après une première saisie,
+  les cartes dont le Trend propre et tous les derniers prix saisis par état
+  sont positifs et au plus égaux à 0,30 € ne sont plus proposées automatiquement.
+  Un prix saisi plus élevé ou un Trend non confirmé reste contrôlable.
 </p>
 <div class="obs-summary" aria-live="polite" style="margin: 14px 0;">
 <div class="obs-summary-card"><span>Cartes sans aucune saisie</span><strong id="statCardsWithoutObservations">—</strong></div>
@@ -287,6 +290,7 @@ let observationDataLoaded = false;
 let observationIndex = new Map();
 let observationIds = new Set();
 const CHEAP_DEFAULT_SOURCE = "Forfait initialisation 0.02 EUR";
+const QUICK_PRICE_REPEAT_MIN_TREND = 0.30;
 let dataLoading = false;
 let priceSaveBusy = false;
 function observationDateValue(row) {
@@ -491,6 +495,26 @@ function valuePriorityScore(value) {
         20,
         20 * Math.log1p(v) / Math.log1p(250)
     );
+}
+
+// Only the quick repeat queue is affected: never change a quote, observation or model.
+function lowValuePriceRepeat(card) {
+    const trend = Number(card.priceQueueDirectTrend || 0);
+    if (!Number.isFinite(trend) || trend <= 0 || trend > QUICK_PRICE_REPEAT_MIN_TREND) return false;
+    // A very low trend may itself be wrong (e.g. War Elephant V.2).
+    // Keep an impression reviewable when its latest own recorded grade is worth more.
+    const latest = new Map();
+    for (const row of observationsForCard(card)) {
+        const grade = String(row.condition || "").toUpperCase();
+        if (!conditionOrder.includes(grade)) continue;
+        const value = Number(row.observedMinPrice);
+        const date = observationDateValue(row);
+        if (!date || !Number.isFinite(value) || value <= 0) continue;
+        const prev = latest.get(grade);
+        if (!prev || date > prev.date || (date === prev.date && value > prev.value))
+            latest.set(grade, {date, value});
+    }
+    return latest.size > 0 && [...latest.values()].every(row => row.value <= QUICK_PRICE_REPEAT_MIN_TREND);
 }
 
 function marketAnomalyForCard(card) {
@@ -879,14 +903,15 @@ function loadRandomCards() {
     3 - selectedZero.length;
 
 
+  let lowValueSkipped = 0;
   const alreadyObserved =
     cardsWithCounts
-        .filter(
-            card =>
-                card.observationCount > 0 &&
-                (!onlyCheapDefaults(card) || currentMarketValueForCard(card) > 0.15) &&
-                daysSinceLastObservation(card) >= 1
-        )
+        .filter(card => {
+            if (card.observationCount <= 0) return false;
+            if (lowValuePriceRepeat(card)) { lowValueSkipped++; return false; }
+            return (!onlyCheapDefaults(card) || currentMarketValueForCard(card) > 0.15) &&
+                daysSinceLastObservation(card) >= 1;
+        })
         .map(card => {
 
             const priority =
@@ -999,14 +1024,16 @@ function loadRandomCards() {
 
     log(
       `${selectedZero.length} carte(s) sans observation + ` +
-      `${remainingSlots} carte(s) prioritaires pour le modèle.`
+      `${Math.min(remainingSlots, alreadyObserved.length)} carte(s) prioritaires pour le modèle.` +
+      (lowValueSkipped ? ` ${lowValueSkipped} référence(s) de faible valeur déjà saisies écartées.` : "")
     );
 
   } else {
 
     log(
       "Toutes les cartes ont au moins une observation. " +
-      "Les 3 cartes les plus utiles au modèle sont proposées."
+      (randomCards.length ? `${randomCards.length} carte(s) prioritaires proposées.` : "Aucune carte prioritaire à relever actuellement.") +
+      (lowValueSkipped ? ` ${lowValueSkipped} référence(s) de faible valeur déjà saisies écartées.` : "")
     );
   }
 }
@@ -1017,7 +1044,7 @@ function renderRandomCards() {
   tbody.innerHTML = "";
 
   if (!randomCards.length) {
-    tbody.innerHTML = `<tr><td colspan="11" class="muted">Aucune carte chargée.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="muted">Aucune carte prioritaire à relever actuellement.</td></tr>`;
     return;
   }
 
@@ -1380,6 +1407,8 @@ function dedupePortfolioCards(cards) {
       langue: card.langue || card.language || "",
       version: card.version || "",
       trendPrice: card.trendPrice || card.nmPrice || card.priceTrend || 0,
+      // Do not mistake an NM fallback or a Revised/Italian proxy for a low own Trend.
+      priceQueueDirectTrend: stockDirectTrend({...card, trendPrice:card.trendPrice || card.priceTrend || 0}),
       avg30: card.avg30 || card.avg30Price || 0,
       avg7: card.avg7 || card.avg7Price || 0,
       avg1: card.avg1 || card.avg1Price || 0,
