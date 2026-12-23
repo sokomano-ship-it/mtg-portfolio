@@ -34,6 +34,7 @@ function page(file, options={}) {
       if(String(url).endsWith("cards.json"))data={cards};
       else if(String(url).endsWith("watchlist.json"))data={watchlistCards:options.watchlist||cards};
       else if(String(url).endsWith("radar-stock-priorities.json"))data=options.radarPriorities||{};
+      else if(String(url).endsWith("radar-purchase.json"))data=options.radarPurchase||{};
       else if(String(url).includes("stock=1")){
         if(opts.method==="GET")data={ok:true,stocks:storedStocks.map(s=>({...s}))};
         else{
@@ -235,17 +236,76 @@ test("first pass includes explicitly tracked below 5 or without price, not untra
   assert.deepEqual(JSON.parse(p.run("JSON.stringify(stockCards.map(c=>c.nomCarte))")),["Cheap tracked","Unknown tracked"]);
   assert.equal(p.run("stockCards[1].marketValue"),0);
 });
-test("after complete coverage only meaningful price signals, a measured drop or expensive old stock return",async()=>{
+test("after complete coverage, every repeat rule works with a single stock observation",async()=>{
   const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
   const ago=n=>new Date(Date.parse(date)-n*86400000).toISOString().slice(0,10);
-  const a={...whale,nomCarte:"US lead",trendPrice:25}, b={...whale,nomCarte:"Stock drop",trendPrice:15},
-    c={...whale,nomCarte:"Ordinary",trendPrice:15}, d={...sol,nomCarte:"Big",trendPrice:200},
-    e={...whale,nomCarte:"Too recent",trendPrice:40}, f={...b,nomCarte:"Only tiny drop"};
+  const a={...whale,nomCarte:"US lead",trendPrice:25}, b={...whale,nomCarte:"Scarce",trendPrice:15},
+    c={...whale,nomCarte:"Ordinary",trendPrice:15}, d={...sol,nomCarte:"Big",trendPrice:100},
+    e={...whale,nomCarte:"Too recent",trendPrice:40}, f={...b,nomCarte:"Stock drop only",trendPrice:15},
+    g={...b,nomCarte:"Zero stock",trendPrice:6};
   const key=c=>JSON.stringify([c.nomCarte.toLowerCase(),c.edition.toLowerCase()]);
   const stock=(c,n,count)=>({...c,observationDate:ago(n),availableCount:count});
-  const p=page("admin.html",{cards:[a,b,c,d,e,f],stocks:[stock(a,31,50),stock(b,65,60),stock(b,90,100),
-    stock(c,400,80),stock(d,181,4),stock(e,5,50),stock(f,90,1),stock(f,100,2)],
-    radarPriorities:{asOf:date,signals:{[key(a)]:{score:4,reason:"Hausse US avant Europe"},[key(e)]:{score:4,reason:"Récent"}}}});
+  const p=page("admin.html",{cards:[a,b,c,d,e,f,g],stocks:[stock(a,15,50),stock(b,30,49),
+    stock(c,365,80),stock(d,60,50),stock(e,14,50),stock(f,90,60),stock(f,100,100),stock(g,30,0)],
+    radarPurchase:{version:2,asOf:date,purchase:{version:2,shortlist:[key(a),key(e)]},cards:{
+      [key(a)]:{name:a.nomCarte,edition:a.edition,purchase:{level:"potential"}},
+      [key(e)]:{name:e.nomCarte,edition:e.edition,purchase:{level:"market"}}
+    }}});
   await p.run("loadPortfolio()");await p.run("loadData()");await p.run("loadStockPriority()");
-  assert.deepEqual(JSON.parse(p.run("JSON.stringify(stockCards.map(c=>c.nomCarte))")),["US lead","Stock drop","Big"]);
+  assert.deepEqual(JSON.parse(p.run("JSON.stringify(stockCards.map(c=>c.nomCarte))")),["US lead","Scarce","Zero stock","Big","Ordinary"]);
+  assert.match(p.element("stockPriorityHint").textContent,/7 \/ 7 impressions.*5 relectures prioritaires.*5 proposée/);
+  assert.match(p.run("stockCards[0].selectionReason"),/Signal potentiel/);
+  assert.equal(p.run("stockCards[4].selectionReason"),"Relevé annuel");
+  // A second observation resets the interval; the historic initial date is irrelevant.
+  p.element("stock-quantity-0").value="45";
+  await p.run("saveQuickStock(0)");await p.run("loadStockPriority()");
+  assert.equal(p.run("stockCards.some(c=>c.nomCarte==='US lead')"),false);
+  assert.equal(p.posts.length,1);
+});
+test("repeat intervals are inclusive, price >5 and count <50 are strict; no declination requirement",()=>{
+  const p=page("admin.html");
+  const rule=(age,value,count,signal=null)=>p.run("stockRepeatRule("+JSON.stringify({stockDays:age,marketValue:value,history:[{availableCount:count}]})+","+JSON.stringify(signal)+")?.rank||0");
+  assert.equal(rule(14,20,60,{score:1,reason:"Radar"}),0);
+  assert.equal(rule(15,20,60,{score:1,reason:"Radar"}),11);
+  assert.equal(rule(29,20,49),0);
+  assert.equal(rule(30,20,49),3);
+  assert.equal(rule(30,20,0),3);
+  assert.equal(rule(30,20,50),0);
+  assert.equal(rule(30,5,49),0);
+  assert.equal(rule(59,100,100),0);
+  assert.equal(rule(60,100,100),2);
+  assert.equal(rule(60,99.99,100),0);
+  assert.equal(rule(30,100,49),3);
+  assert.equal(rule(60,100,49,{score:4}),14);
+  assert.equal(rule(364,0,100),0);
+  assert.equal(rule(365,0,100),1);
+  assert.equal(rule(30,50,null),0);
+});
+test("valid empty unified radar does not fall back to rejected old price signals",async()=>{
+  const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
+  const key=JSON.stringify([whale.nomCarte.toLowerCase(),whale.edition.toLowerCase()]);
+  const p=page("admin.html",{radarPurchase:{version:2,asOf:date,purchase:{version:2,shortlist:[]},cards:{}},
+    radarPriorities:{asOf:date,signals:{[key]:{score:4,reason:"Legacy"}}}});
+  const r=await p.run("loadStockRadarSignals(Date.parse(stockToday()))");
+  assert.equal(r.signals.size,0);assert.equal(r.status,"");
+});
+test("stock signal source uses exact printing, excludes watch levels and falls back only if unavailable",async()=>{
+  const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
+  const key=JSON.stringify([whale.nomCarte.toLowerCase(),whale.edition.toLowerCase()]);
+  const other=JSON.stringify([whale.nomCarte.toLowerCase()+" (v.2)",whale.edition.toLowerCase()]);
+  const ignored=JSON.stringify([sol.nomCarte.toLowerCase(),sol.edition.toLowerCase()]);
+  const p=page("admin.html",{radarPurchase:{version:2,asOf:date,purchase:{version:2,shortlist:[key,other,ignored]},cards:{
+    [key]:{name:whale.nomCarte,edition:whale.edition,purchase:{level:"fast"}},
+    [other]:{name:whale.nomCarte,edition:whale.edition,purchase:{level:"market"}},
+    [ignored]:{name:sol.nomCarte,edition:sol.edition,purchase:{level:"watch"}}
+  }}});
+  const r=await p.run("loadStockRadarSignals(Date.parse(stockToday()))");
+  assert.equal(r.signals.size,1);assert.equal(r.signals.get(key).score,3);
+  const fallback=page("admin.html",{radarPurchase:{version:2,asOf:"2020-01-01",purchase:{version:2,shortlist:[]},cards:{}},
+    radarPriorities:{asOf:date,signals:{[key]:{score:4,reason:"Legacy"}}}});
+  const f=await fallback.run("loadStockRadarSignals(Date.parse(stockToday()))");
+  assert.equal(f.signals.size,1);assert.match(f.status,/secours/);
+  const none=page("admin.html");
+  const n=await none.run("loadStockRadarSignals(Date.parse(stockToday()))");
+  assert.equal(n.signals.size,0);assert.match(n.status,/indisponibles/);
 });

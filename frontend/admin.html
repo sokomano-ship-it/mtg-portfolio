@@ -153,7 +153,7 @@
 <div class="admin-card" id="stockSection">
 <h2>1c. Disponibilité Cardmarket — 5 cartes</h2>
 <p class="muted">Relevés de stock indépendants des prix. Nombre total d'exemplaires en vente pour une même impression, toutes langues et tous états, sans foil.</p>
-<p class="muted">D'abord un relevé pour chaque impression suivie (même sans prix), ainsi que les cartes possédées de plus de 5 €. Ensuite, uniquement des relectures occasionnelles : hausse de prix significative (30 j minimum entre deux stocks), baisse de stock observée d'au moins 20 % et 3 ex. (60 j), ou carte de 100 € et plus (180 j). Même impression et variantes distinctes, langues regroupées. Le prix de référence conserve les règles FWB existantes.</p>
+<p class="muted">D'abord un relevé pour chaque impression suivie (même sans prix), ainsi que les cartes possédées de plus de 5 €. Ensuite, à partir du dernier relevé : signal du radar d'achat (15 j), prix supérieur à 5 € et dernier stock inférieur à 50 ex. (30 j), prix de 100 € ou plus (60 j), autres impressions (365 j). La règle la plus prioritaire arrivée à échéance s'applique, même avec un seul relevé. Même impression et variantes distinctes, langues regroupées. Le prix de référence conserve les règles FWB existantes.</p>
 <button id="loadStockPriorityButton" onclick="loadStockPriority()">📦 Proposer 5 stocks à relever</button>
 <p class="muted" id="stockPriorityHint">Charge les données et le portefeuille, puis propose les cartes.</p>
 <div class="obs-table-wrapper">
@@ -179,17 +179,6 @@
   <button id="stockSaveButton" onclick="saveSelectedStock()">Enregistrer le stock seul</button>
 </div>
 <p id="stockStatus" class="muted" aria-live="polite"></p>
-</div>
-<div class="admin-card" id="price-audit">
-<h2>Contrôle des erreurs de saisie possibles</h2>
-<p class="muted">Vérifie les écarts extrêmes entre états d'un même relevé et entre relevés du même état. Les alertes ne sont ni des corrections ni des exclusions du modèle.</p>
-<p id="price-audit-status" class="muted" role="status">Charge les données pour analyser les observations enregistrées.</p>
-<div class="obs-table-wrapper">
-<table class="obs-table"><thead><tr><th>Carte / édition / langue</th><th>Date</th><th>État</th><th>Prix saisi</th><th>Motif de vérification</th><th>Action</th></tr></thead>
-<tbody id="price-audit-list"><tr><td colspan="6" class="muted">Données non chargées.</td></tr></tbody></table>
-</div>
-<button id="price-audit-prev" type="button" onclick="changePriceAuditPage(-1)" disabled>Précédent</button>
-<button id="price-audit-next" type="button" onclick="changePriceAuditPage(1)" disabled>Suivant</button>
 </div>
 <div class="admin-card">
 <h2>🧹 Nettoyage base</h2>
@@ -287,7 +276,6 @@
 <pre class="admin-log" id="log">Prêt.</pre>
 </div>
 </div>
-<script src="observation-audit.js"></script>
 <script>
 let trackedCards = [];
 let observations = [];
@@ -301,49 +289,6 @@ let observationIds = new Set();
 const CHEAP_DEFAULT_SOURCE = "Forfait initialisation 0.02 EUR";
 let dataLoading = false;
 let priceSaveBusy = false;
-let priceAuditRows=[],priceAuditPage=0;
-function auditApi(){return globalThis.MTGObservationAudit;}
-function refreshPriceAudit(){
-  if(!auditApi()||!observationDataLoaded)return;
-  priceAuditRows=auditApi().scan(observations);priceAuditPage=0;renderPriceAudit();
-}
-function renderPriceAudit(){
-  const body=$("price-audit-list"),status=$("price-audit-status");
-  if(!body||!status)return;
-  const size=25,start=priceAuditPage*size;
-  const pages=Math.max(1,Math.ceil(priceAuditRows.length/size));
-  status.textContent=priceAuditRows.length+" prix à vérifier sur "+observations.length+" observations chargées · page "+(priceAuditPage+1)+"/"+pages+".";
-  body.replaceChildren();
-  if(!priceAuditRows.length){
-    const tr=document.createElement("tr"),td=document.createElement("td");
-    td.colSpan=6;td.textContent="Aucune erreur potentielle détectée selon ces règles.";tr.appendChild(td);body.appendChild(tr);
-  }
-  for(const a of priceAuditRows.slice(start,start+size)){
-    const tr=document.createElement("tr");
-    for(const value of [a.nomCarte+" — "+a.edition+" — "+a.langue,a.date,a.condition,a.price.toFixed(2)+" €",a.reasons.join(" ; ")]){
-      const td=document.createElement("td");td.textContent=value;tr.appendChild(td);
-    }
-    const td=document.createElement("td"),link=document.createElement("a");
-    link.textContent="Voir les relevés";
-    link.href="market-observations.html?"+new URLSearchParams({rvCard:a.nomCarte,rvEdition:a.edition,rvLanguage:a.langue}).toString();
-    link.target="_blank";link.rel="noopener noreferrer";td.appendChild(link);tr.appendChild(td);body.appendChild(tr);
-  }
-  $("price-audit-prev").disabled=priceAuditPage===0;
-  $("price-audit-next").disabled=priceAuditPage+1>=pages;
-}
-function changePriceAuditPage(delta){
-  const next=priceAuditPage+delta;
-  if(next<0||next>=Math.max(1,Math.ceil(priceAuditRows.length/25)))return;
-  priceAuditPage=next;renderPriceAudit();
-}
-function suspiciousInputs(card,entries,snapshot){
-  return auditApi()?.input(card,entries,observationGroup(card)?.rows||[],snapshot)||[];
-}
-function warningText(a){return a.condition+" "+a.price.toFixed(2)+" € : "+a.reasons.join(" ; ");}
-function confirmSuspicious(rows){
-  if(!rows.length)return true;
-  return confirm("Prix potentiellement erroné(s), à vérifier :\n"+rows.map(a=>a.nomCarte+" — "+warningText(a)).join("\n")+"\n\nEnregistrer quand même les valeurs saisies ?");
-}
 function observationDateValue(row) {
   return String(row.observationDate || row.date || row.createdAt || "");
 }
@@ -1150,8 +1095,6 @@ function validateRandomRow(index) {
     }
   });
 
-  const card=randomCards[index];
-  if(card)warnings.push(...suspiciousInputs(card,randomEntriesForIndex(index),quickPayload(card,[]).marketSnapshot).map(warningText));
   const box = $(`random-warning-${index}`);
   if (!box) return;
 
@@ -1190,7 +1133,6 @@ async function refreshSavedObservations(result) {
   updateObservationCoverage();
   updateSelectedCardPanel();
   validateObservationInput();
-  refreshPriceAudit();
 }
 function setPriceSaveBusy(value) {
   priceSaveBusy = value;
@@ -1229,7 +1171,6 @@ async function saveQuickRows(indices) {
     rows.push({index,payload:quickPayload(card,entries)});
   }
   if(!rows.length) {log("Aucun prix saisi.");return;}
-  if(!confirmSuspicious(rows.flatMap(r=>suspiciousInputs(r.payload,r.payload.entries,r.payload.marketSnapshot))))return;
   setPriceSaveBusy(true);
   log("Enregistrement des observations en cours…");
   try {
@@ -1395,7 +1336,6 @@ async function loadData() {
     trackedCards = data.trackedCards || [];
     replaceObservations(data.observations || []);
     observationDataLoaded = true;
-    refreshPriceAudit();
     renderTrackedCards();
     renderTrackedStats();
     rebuildSelectableCards();
@@ -1678,13 +1618,9 @@ function validateObservationInput() {
     }
   });
 
-  const identity={nomCarte:$("nomCarte").value,edition:$("edition").value,langue:$("langue").value};
-  const snapshot={trendPrice:Number($("snapshotTrendPrice").value||0),avg30:Number($("snapshotAvg30").value||0),avg7:Number($("snapshotAvg7").value||0)};
-  warnings.push(...suspiciousInputs(identity,values.map(v=>({condition:v.condition,observedMinPrice:v.price})),snapshot).map(warningText));
   if (warnings.length) {
     $("inputValidationBox").className = "admin-validation-warning";
-    $("inputValidationBox").style.whiteSpace="pre-line";
-    $("inputValidationBox").textContent = "⚠ " + warnings.join("\n⚠ ");
+    $("inputValidationBox").innerHTML = "⚠ " + warnings.join("<br>⚠ ");
   } else {
     $("inputValidationBox").className = "admin-validation-ok";
     $("inputValidationBox").textContent = `✓ Cohérent. ${values.length} état(s) seront enregistrés.`;
@@ -1770,8 +1706,6 @@ if (validation.duplicates.length) {
   );
 }
 
-    const auditSnapshot={trendPrice:Number($("snapshotTrendPrice").value||0),avg30:Number($("snapshotAvg30").value||0),avg7:Number($("snapshotAvg7").value||0)};
-    if(!confirmSuspicious(suspiciousInputs(currentCard,entries,auditSnapshot)))return;
     const result = await api("POST", {
       type: "addConditionObservations",
       nomCarte: $("nomCarte").value,
@@ -2147,6 +2081,54 @@ function stockEligibilityPrice(card,revised,observationIndex) {
   if(own&&own.value>proxy) return own;
   return proxy?{value:proxy,source:"Trend Revised (référence FWB)"}:own;
 }
+// The stock queue uses the same retained impressions as the unified purchase radar.
+async function loadStockRadarSignals(today) {
+  function fresh(data) {
+    const age=(today-Date.parse(data?.asOf))/86400000;
+    return Number.isFinite(age)&&age>=0&&age<=7;
+  }
+  const signals=new Map();
+  try {
+    const res=await fetch("data/radar-purchase.json",{cache:"no-store"});
+    if(!res.ok) throw new Error("Radar indisponible");
+    const data=await res.json();
+    if(!fresh(data)||data.version!==2||data.purchase?.version!==2||
+       !Array.isArray(data.purchase.shortlist)||!data.cards) throw new Error("Radar indisponible ou ancien");
+    const ranks={priority:4,fast:3,potential:2,market:1};
+    const labels={priority:"Priorité renforcée",fast:"Alerte rapide US",potential:"Signal potentiel",market:"Signal de marché"};
+    for(const key of data.purchase.shortlist) {
+      const c=data.cards[key],level=c?.purchase?.level;
+      if(!Object.hasOwn(ranks,level)||!c.name||!c.edition||stockKey({nomCarte:c.name,edition:c.edition})!==key) continue;
+      signals.set(key,{score:ranks[level],reason:"Radar : "+labels[level]});
+    }
+    // A valid but empty shortlist is not an error: do not reintroduce rejected signals.
+    return {signals,status:""};
+  } catch(e) {
+    // Older deployments or a temporarily missing export can still use the existing price signals.
+    try {
+      const res=await fetch("data/radar-stock-priorities.json",{cache:"no-store"});
+      if(!res.ok)throw new Error("Radar indisponible");
+      const data=await res.json();
+      if(!fresh(data)||!data.signals)throw new Error("Radar périmé");
+      for(const [key,signal] of Object.entries(data.signals)) {
+        if(Number.isFinite(signal?.score)&&signal.score>=2)
+          signals.set(key,{score:signal.score,reason:signal.reason||"Signal de prix"});
+      }
+      return {signals,status:" · Radar unifié indisponible : signaux de prix de secours."};
+    } catch(e) {
+      return {signals,status:" · Signaux Radar indisponibles ou anciens."};
+    }
+  }
+}
+function stockRepeatRule(card,signal) {
+  const age=card.stockDays, value=card.marketValue, last=card.history?.[0];
+  if(age>=15&&signal) return {rank:10+signal.score,reason:signal.reason};
+  if(age>=30&&value>5&&Number.isSafeInteger(last?.availableCount)&&last.availableCount>=0&&last.availableCount<50)
+    return {rank:3,reason:"Stock < 50 ex. · prix > 5 €"};
+  if(age>=60&&value>=100) return {rank:2,reason:"Carte ≥ 100 €"};
+  if(age>=365) return {rank:1,reason:"Relevé annuel"};
+  return null;
+}
 async function loadStockPriority() {
   if(stockBusy) return;
   setStockBusy(true);
@@ -2195,25 +2177,12 @@ async function loadStockPriority() {
       // Finish the initial census before proposing any repeat, including cheap tracked cards.
       next=missing.sort((a,b)=>b.marketValue-a.marketValue||stockKey(a).localeCompare(stockKey(b))).slice(0,5);
     } else {
-      let signals={};
-      try {
-        const res=await fetch("data/radar-stock-priorities.json",{cache:"no-store"});
-        if(!res.ok)throw new Error("Radar indisponible");
-        const data=await res.json();
-        const age=(today-Date.parse(data.asOf))/86400000;
-        if(!Number.isFinite(age)||age<0||age>7||!data.signals)throw new Error("Radar périmé");
-        signals=data.signals;
-      } catch(e) {signalStatus=" · Signaux Radar indisponibles ou anciens.";}
+      const radar=await loadStockRadarSignals(today);
+      signalStatus=radar.status;
       const repeat=[];
       for(const c of all) {
-        const signal=signals[stockKey(c)], [last,previous]=c.history;
-        const decline=previous&&previous.observationDate!==last.observationDate&&previous.availableCount>0&&
-          previous.availableCount-last.availableCount>=3&&last.availableCount<=0.8*previous.availableCount;
-        let rank=0;
-        if(c.stockDays>=30&&signal?.score>=2) {rank=3+signal.score;c.selectionReason=signal.reason;}
-        else if(c.stockDays>=60&&decline) {rank=2;c.selectionReason="Baisse de stock observée ≥ 20 %";}
-        else if(c.stockDays>=180&&c.marketValue>=100) {rank=1;c.selectionReason="Carte ≥ 100 €";}
-        if(rank) repeat.push({...c,rank});
+        const rule=stockRepeatRule(c,radar.signals.get(stockKey(c)));
+        if(rule) repeat.push({...c,rank:rule.rank,selectionReason:rule.reason});
       }
       due=repeat.length;
       next=repeat.sort((a,b)=>b.rank-a.rank||b.stockDays-a.stockDays||b.marketValue-a.marketValue||
