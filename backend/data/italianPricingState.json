@@ -5946,7 +5946,12 @@
         "date": "2026-12-23",
         "anchor": 25.07
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 25.07
+        }
+      },
       "referenceMarketAnchorPrice": 25.07,
       "expectedReference": {
         "nomCarte": "Spinal Villain",
@@ -5954,9 +5959,55 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 6.98,
+          "observedMinPrice": 6.98,
+          "projectedPrice": 6.98,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 6.98,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 5.99,
+          "observedMinPrice": 5.99,
+          "projectedPrice": 5.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 5.99,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 6,
+          "observedMinPrice": 6,
+          "projectedPrice": 6,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 6,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 6,
+          "observedMinPrice": 6,
+          "projectedPrice": 6,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 6,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 5,
+          "observedMinPrice": 5,
+          "projectedPrice": 5,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 5,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "spirit link|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -5966,7 +6017,12 @@
         "date": "2026-12-23",
         "anchor": 26.18
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 26.18
+        }
+      },
       "referenceMarketAnchorPrice": 26.18,
       "expectedReference": {
         "nomCarte": "Spirit Link",
@@ -5974,9 +6030,64 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 2.75,
+          "observedMinPrice": 2.75,
+          "projectedPrice": 2.75,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 2.75,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 1,
+          "observedMinPrice": 1,
+          "projectedPrice": 1,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 1,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 0.94,
+          "observedMinPrice": 0.94,
+          "projectedPrice": 0.94,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.94,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 0.82,
+          "observedMinPrice": 0.82,
+          "projectedPrice": 0.82,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.82,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 0.5,
+          "observedMinPrice": 0.5,
+          "projectedPrice": 0.5,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.5,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 0.75,
+          "observedMinPrice": 0.75,
+          "projectedPrice": 0.75,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.75,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "storm world|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -5986,7 +6097,12 @@
         "date": "2026-12-23",
         "anchor": 39.07
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 39.07
+        }
+      },
       "referenceMarketAnchorPrice": 39.07,
       "expectedReference": {
         "nomCarte": "Storm World",
@@ -5994,9 +6110,46 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 4,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 9,
+          "observedMinPrice": 9,
+          "projectedPrice": 9,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 9,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 8.95,
+          "observedMinPrice": 8.95,
+          "projectedPrice": 8.95,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 8.95,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 8.99,
+          "observedMinPrice": 8.99,
+          "projectedPrice": 8.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 8.99,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 9,
+          "observedMinPrice": 9,
+          "projectedPrice": 9,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 9,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "sword of the ages|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6006,7 +6159,12 @@
         "date": "2026-12-23",
         "anchor": 69.08
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 69.08
+        }
+      },
       "referenceMarketAnchorPrice": 69.08,
       "expectedReference": {
         "nomCarte": "Sword of the Ages",
@@ -6014,9 +6172,55 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 13.99,
+          "observedMinPrice": 13.99,
+          "projectedPrice": 13.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 13.99,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 10,
+          "observedMinPrice": 10,
+          "projectedPrice": 10,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 10,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 9.5,
+          "observedMinPrice": 9.5,
+          "projectedPrice": 9.5,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 9.5,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 7.49,
+          "observedMinPrice": 7.49,
+          "projectedPrice": 7.49,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 7.49,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 7.8,
+          "observedMinPrice": 7.8,
+          "projectedPrice": 7.8,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 7.8,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "sylvan library|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6026,7 +6230,12 @@
         "date": "2026-12-23",
         "anchor": 173.06
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 173.06
+        }
+      },
       "referenceMarketAnchorPrice": 173.06,
       "expectedReference": {
         "nomCarte": "Sylvan Library",
@@ -6034,9 +6243,64 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 65,
+          "observedMinPrice": 65,
+          "projectedPrice": 65,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 65,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 54.37,
+          "observedMinPrice": 54.37,
+          "projectedPrice": 54.37,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 54.37,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 40,
+          "observedMinPrice": 40,
+          "projectedPrice": 40,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 40,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 39.99,
+          "observedMinPrice": 39.99,
+          "projectedPrice": 39.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 39.99,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 38,
+          "observedMinPrice": 38,
+          "projectedPrice": 38,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 38,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 35,
+          "observedMinPrice": 35,
+          "projectedPrice": 35,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 35,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "telekinesis|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6046,7 +6310,12 @@
         "date": "2026-12-23",
         "anchor": 31.3
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 31.3
+        }
+      },
       "referenceMarketAnchorPrice": 31.3,
       "expectedReference": {
         "nomCarte": "Telekinesis",
@@ -6054,9 +6323,46 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 4,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 6.9,
+          "observedMinPrice": 6.9,
+          "projectedPrice": 6.9,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 6.9,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 7,
+          "observedMinPrice": 7,
+          "projectedPrice": 7,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 7,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 5.98,
+          "observedMinPrice": 5.98,
+          "projectedPrice": 5.98,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 5.98,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 4,
+          "observedMinPrice": 4,
+          "projectedPrice": 4,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 4,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "tetsuo umezawa|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6066,7 +6372,12 @@
         "date": "2026-12-23",
         "anchor": 58.38
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 58.38
+        }
+      },
       "referenceMarketAnchorPrice": 58.38,
       "expectedReference": {
         "nomCarte": "Tetsuo Umezawa",
@@ -6074,9 +6385,55 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 12,
+          "observedMinPrice": 12,
+          "projectedPrice": 12,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 12,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 11.5,
+          "observedMinPrice": 11.5,
+          "projectedPrice": 11.5,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 11.5,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 9,
+          "observedMinPrice": 9,
+          "projectedPrice": 9,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 9,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 9.25,
+          "observedMinPrice": 9.25,
+          "projectedPrice": 9.25,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 9.25,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 7.99,
+          "observedMinPrice": 7.99,
+          "projectedPrice": 7.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 7.99,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "the abyss|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6086,7 +6443,12 @@
         "date": "2026-12-23",
         "anchor": 688.25
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 688.25
+        }
+      },
       "referenceMarketAnchorPrice": 688.25,
       "expectedReference": {
         "nomCarte": "The Abyss",
@@ -6094,9 +6456,55 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 380,
+          "observedMinPrice": 380,
+          "projectedPrice": 380,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 380,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 307.74,
+          "observedMinPrice": 307.74,
+          "projectedPrice": 307.74,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 307.74,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 310,
+          "observedMinPrice": 310,
+          "projectedPrice": 310,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 310,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 299.99,
+          "observedMinPrice": 299.99,
+          "projectedPrice": 299.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 299.99,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 320,
+          "observedMinPrice": 320,
+          "projectedPrice": 320,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 320,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "the tabernacle at pendrell vale|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6106,7 +6514,12 @@
         "date": "2026-12-23",
         "anchor": 2670.61
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 2670.61
+        }
+      },
       "referenceMarketAnchorPrice": 2670.61,
       "expectedReference": {
         "nomCarte": "The Tabernacle at Pendrell Vale",
@@ -6114,9 +6527,64 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 1850,
+          "observedMinPrice": 1850,
+          "projectedPrice": 1850,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 1850,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 1500,
+          "observedMinPrice": 1500,
+          "projectedPrice": 1500,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 1500,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 1400,
+          "observedMinPrice": 1400,
+          "projectedPrice": 1400,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 1400,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 1499,
+          "observedMinPrice": 1499,
+          "projectedPrice": 1499,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 1499,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 1269,
+          "observedMinPrice": 1269,
+          "projectedPrice": 1269,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 1269,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 1149.99,
+          "observedMinPrice": 1149.99,
+          "projectedPrice": 1149.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 1149.99,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "the wretched|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6126,7 +6594,12 @@
         "date": "2026-12-23",
         "anchor": 24.52
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 24.52
+        }
+      },
       "referenceMarketAnchorPrice": 24.52,
       "expectedReference": {
         "nomCarte": "The Wretched",
@@ -6134,9 +6607,64 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 4.89,
+          "observedMinPrice": 4.89,
+          "projectedPrice": 4.89,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 4.89,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 3.85,
+          "observedMinPrice": 3.85,
+          "projectedPrice": 3.85,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 3.85,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 3.45,
+          "observedMinPrice": 3.45,
+          "projectedPrice": 3.45,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 3.45,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 3.44,
+          "observedMinPrice": 3.44,
+          "projectedPrice": 3.44,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 3.44,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 2.49,
+          "observedMinPrice": 2.49,
+          "projectedPrice": 2.49,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 2.49,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 1.98,
+          "observedMinPrice": 1.98,
+          "projectedPrice": 1.98,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 1.98,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "thunder spirit|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6146,7 +6674,12 @@
         "date": "2026-12-23",
         "anchor": 133.84
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 133.84
+        }
+      },
       "referenceMarketAnchorPrice": 133.84,
       "expectedReference": {
         "nomCarte": "Thunder Spirit",
@@ -6154,9 +6687,64 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 60,
+          "observedMinPrice": 60,
+          "projectedPrice": 60,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 60,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 35,
+          "observedMinPrice": 35,
+          "projectedPrice": 35,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 35,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 58.98,
+          "observedMinPrice": 58.98,
+          "projectedPrice": 58.98,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 58.98,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 54.98,
+          "observedMinPrice": 54.98,
+          "projectedPrice": 54.98,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 54.98,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 48.98,
+          "observedMinPrice": 48.98,
+          "projectedPrice": 48.98,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 48.98,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 39.95,
+          "observedMinPrice": 39.95,
+          "projectedPrice": 39.95,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 39.95,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "time elemental|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6166,7 +6754,12 @@
         "date": "2026-12-23",
         "anchor": 25.16
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 25.16
+        }
+      },
       "referenceMarketAnchorPrice": 25.16,
       "expectedReference": {
         "nomCarte": "Time Elemental",
@@ -6174,9 +6767,55 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 4.4,
+          "observedMinPrice": 4.4,
+          "projectedPrice": 4.4,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 4.4,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 3.55,
+          "observedMinPrice": 3.55,
+          "projectedPrice": 3.55,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 3.55,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 2.95,
+          "observedMinPrice": 2.95,
+          "projectedPrice": 2.95,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 2.95,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 2.45,
+          "observedMinPrice": 2.45,
+          "projectedPrice": 2.45,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 2.45,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 2,
+          "observedMinPrice": 2,
+          "projectedPrice": 2,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 2,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "tormod's crypt|the dark italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6186,7 +6825,12 @@
         "date": "2026-12-23",
         "anchor": 26.27
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 26.27
+        }
+      },
       "referenceMarketAnchorPrice": 26.27,
       "expectedReference": {
         "nomCarte": "Tormod's Crypt",
@@ -6194,9 +6838,64 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 17,
+          "observedMinPrice": 17,
+          "projectedPrice": 17,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 17,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 9.99,
+          "observedMinPrice": 9.99,
+          "projectedPrice": 9.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 9.99,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 9.9,
+          "observedMinPrice": 9.9,
+          "projectedPrice": 9.9,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 9.9,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 9.5,
+          "observedMinPrice": 9.5,
+          "projectedPrice": 9.5,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 9.5,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 4,
+          "observedMinPrice": 4,
+          "projectedPrice": 4,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 4,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 4.9,
+          "observedMinPrice": 4.9,
+          "projectedPrice": 4.9,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 4.9,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "underworld dreams|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6206,7 +6905,12 @@
         "date": "2026-12-23",
         "anchor": 76.43
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 76.43
+        }
+      },
       "referenceMarketAnchorPrice": 76.43,
       "expectedReference": {
         "nomCarte": "Underworld Dreams",
@@ -6214,9 +6918,64 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 28,
+          "observedMinPrice": 28,
+          "projectedPrice": 28,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 28,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 25,
+          "observedMinPrice": 25,
+          "projectedPrice": 25,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 25,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 22,
+          "observedMinPrice": 22,
+          "projectedPrice": 22,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 22,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 21.47,
+          "observedMinPrice": 21.47,
+          "projectedPrice": 21.47,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 21.47,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 22,
+          "observedMinPrice": 22,
+          "projectedPrice": 22,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 22,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 21.78,
+          "observedMinPrice": 21.78,
+          "projectedPrice": 21.78,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 21.78,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "whirling dervish|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6226,7 +6985,12 @@
         "date": "2026-12-23",
         "anchor": 28.23
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 28.23
+        }
+      },
       "referenceMarketAnchorPrice": 28.23,
       "expectedReference": {
         "nomCarte": "Whirling Dervish",
@@ -6234,9 +6998,64 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 6,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 0.5,
+          "observedMinPrice": 0.5,
+          "projectedPrice": 0.5,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.5,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 0.5,
+          "observedMinPrice": 0.5,
+          "projectedPrice": 0.5,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.5,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 0.69,
+          "observedMinPrice": 0.69,
+          "projectedPrice": 0.69,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.69,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 0.38,
+          "observedMinPrice": 0.38,
+          "projectedPrice": 0.38,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.38,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 0.4,
+          "observedMinPrice": 0.4,
+          "projectedPrice": 0.4,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.4,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 0.45,
+          "observedMinPrice": 0.45,
+          "projectedPrice": 0.45,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 0.45,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "willow satyr|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6246,7 +7065,12 @@
         "date": "2026-12-23",
         "anchor": 48.71
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 48.71
+        }
+      },
       "referenceMarketAnchorPrice": 48.71,
       "expectedReference": {
         "nomCarte": "Willow Satyr",
@@ -6254,9 +7078,55 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 17.99,
+          "observedMinPrice": 17.99,
+          "projectedPrice": 17.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 17.99,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 15.67,
+          "observedMinPrice": 15.67,
+          "projectedPrice": 15.67,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 15.67,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 14,
+          "observedMinPrice": 14,
+          "projectedPrice": 14,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 14,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 14.35,
+          "observedMinPrice": 14.35,
+          "projectedPrice": 14.35,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 14.35,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 12.89,
+          "observedMinPrice": 12.89,
+          "projectedPrice": 12.89,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 12.89,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "winds of change|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6266,7 +7136,12 @@
         "date": "2026-12-23",
         "anchor": 25.62
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 25.62
+        }
+      },
       "referenceMarketAnchorPrice": 25.62,
       "expectedReference": {
         "nomCarte": "Winds of Change",
@@ -6274,9 +7149,55 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 3.25,
+          "observedMinPrice": 3.25,
+          "projectedPrice": 3.25,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 3.25,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 3.5,
+          "observedMinPrice": 3.5,
+          "projectedPrice": 3.5,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 3.5,
+          "lastObservationDate": "2026-12-23"
+        },
+        "GD": {
+          "observedPrice": 4,
+          "observedMinPrice": 4,
+          "projectedPrice": 4,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 4,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 3.49,
+          "observedMinPrice": 3.49,
+          "projectedPrice": 3.49,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 3.49,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 3,
+          "observedMinPrice": 3,
+          "projectedPrice": 3,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 3,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     },
     "xira arien|legends italian|italian": {
       "modelType": "italian_observation_proxy",
@@ -6286,7 +7207,12 @@
         "date": "2026-12-23",
         "anchor": 20.57
       },
-      "calibrationAnchors": {},
+      "calibrationAnchors": {
+        "2026-12-23": {
+          "date": "2026-12-23",
+          "anchor": 20.57
+        }
+      },
       "referenceMarketAnchorPrice": 20.57,
       "expectedReference": {
         "nomCarte": "Xira Arien",
@@ -6294,9 +7220,55 @@
         "langue": "English",
         "version": null
       },
-      "observationDaysCount": 0,
-      "observationRowsCount": 0,
-      "byCondition": {}
+      "observationDaysCount": 1,
+      "observationRowsCount": 5,
+      "byCondition": {
+        "NM": {
+          "observedPrice": 3,
+          "observedMinPrice": 3,
+          "projectedPrice": 3,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 3,
+          "lastObservationDate": "2026-12-23"
+        },
+        "EX": {
+          "observedPrice": 2.99,
+          "observedMinPrice": 2.99,
+          "projectedPrice": 2.99,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 2.99,
+          "lastObservationDate": "2026-12-23"
+        },
+        "LP": {
+          "observedPrice": 2.65,
+          "observedMinPrice": 2.65,
+          "projectedPrice": 2.65,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 2.65,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PL": {
+          "observedPrice": 2,
+          "observedMinPrice": 2,
+          "projectedPrice": 2,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 2,
+          "lastObservationDate": "2026-12-23"
+        },
+        "PO": {
+          "observedPrice": 2,
+          "observedMinPrice": 2,
+          "projectedPrice": 2,
+          "observationCount": 1,
+          "historicalRatioCount": 1,
+          "lastObservedPrice": 2,
+          "lastObservationDate": "2026-12-23"
+        }
+      }
     }
   }
 }
