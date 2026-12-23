@@ -116,7 +116,7 @@
   nécessitant un contrôle manuel, puis aux cartes pour lesquelles
   un nouveau relevé améliorera le plus le modèle. Après une première saisie,
   les cartes dont tous les derniers prix saisis par état sont au plus égaux à
-  0,50 € et dont le Trend ne dépasse pas 0,50 € ne sont plus proposées.
+  1,00 € et dont le Trend ne dépasse pas 1,00 € ne sont plus proposées.
   En l'absence de Trend propre (ex. FWB), un relevé NM ou EX est nécessaire
   pour cette exclusion ; le Trend indirect ne sert que de signal de remontée.
 </p>
@@ -291,7 +291,7 @@ let observationDataLoaded = false;
 let observationIndex = new Map();
 let observationIds = new Set();
 const CHEAP_DEFAULT_SOURCE = "Forfait initialisation 0.02 EUR";
-const QUICK_PRICE_REPEAT_MIN_TREND = 0.50;
+const QUICK_PRICE_REPEAT_MIN_TREND = 1.00;
 let priceQueueQuotes = new Map();
 let dataLoading = false;
 let priceSaveBusy = false;

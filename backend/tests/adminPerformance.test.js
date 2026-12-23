@@ -87,7 +87,7 @@ test("forfeit-only cheap references complete coverage but do not return in quick
 test("low own Trend with cheap observations is removed from repeats even on a large percentage anomaly",async()=>{
   const cheap=(i,trendPrice)=>({...card(i),trendPrice,avg30:.10,avg1:.49,avg7:.14,
     usesExternalReference:false,marketReferenceType:"same_printing_market"});
-  const cloak=cheap(0,.23),shaman=cheap(1,.16),boundary=cheap(2,.50),above=cheap(3,.51);
+  const cloak=cheap(0,.23),shaman=cheap(1,.16),boundary=cheap(2,1.00),above=cheap(3,1.01);
   const missing=cheap(4,.05),valuable={...cheap(5,.08),nomCarte:"War Elephant (V.2)"};
   const cards=[cloak,shaman,boundary,above,missing,valuable];
   const observations=[cloak,shaman,boundary,above].flatMap(c=>grades.map((_,i)=>row(c,i,{observedMinPrice:.02})));
@@ -108,7 +108,7 @@ test("cheap FWB proxy and missing Trend are skipped only with own good-grade evi
   const corrected=make(2),stillValuable=make(3);
   const valuableProxy={...proxy,nomCarte:"Valuable FWB"};
   const poOnly=make(4,{trendPrice:0,nmPrice:.02});
-  const risingProxy={...proxy,nomCarte:"Rising FWB",trendPrice:.51};
+  const risingProxy={...proxy,nomCarte:"Rising FWB",trendPrice:1.01};
   const observations=[...grades.map((_,i)=>row(proxy,i,{observedMinPrice:.02})),row(missing,5,{observedMinPrice:.02}),
     row(corrected,5,{observedMinPrice:10,observationDate:"2025-01-01"}),
     row(corrected,5,{id:"new-corrected",observedMinPrice:.02,observationDate:"2026-01-01"}),
@@ -127,7 +127,7 @@ test("cheap FWB proxy and missing Trend are skipped only with own good-grade evi
   assert.equal(p.posts.length,0);
 });
 test("tracked-only cheap card can return to the queue when its own published Trend rises",async()=>{
-  const low={...card(0),trendPrice:.18},rise={...card(1),trendPrice:.51},unknown={...card(2),trendPrice:0};
+  const low={...card(0),trendPrice:.18},rise={...card(1),trendPrice:1.01},unknown={...card(2),trendPrice:0};
   const p=page([], [row(low,5,{observedMinPrice:.02,source:defaultSource}),
     row(rise,5,{observedMinPrice:.02,source:defaultSource}),row(unknown,4,{observedMinPrice:.02})],
     {trackedCards:[low,rise,unknown],watchlist:[low,rise]});
@@ -136,12 +136,12 @@ test("tracked-only cheap card can return to the queue when its own published Tre
   assert.equal(p.element("statCardsWithoutObservations").textContent,"0");
   assert.equal(p.posts.length,0);
 });
-test("the 0.50 EUR threshold is inclusive for both latest grades and market Trend",async()=>{
-  const at={...card(0),trendPrice:.50},aboveGrade={...card(1),trendPrice:.30},
-    aboveTrend={...card(2),trendPrice:.51},cheapWithoutObservation={...card(3),trendPrice:.10};
+test("the 1.00 EUR threshold is inclusive for both latest grades and market Trend",async()=>{
+  const at={...card(0),trendPrice:1.00},aboveGrade={...card(1),trendPrice:.30},
+    aboveTrend={...card(2),trendPrice:1.01},cheapWithoutObservation={...card(3),trendPrice:.10};
   const p=page([at,aboveGrade,aboveTrend,cheapWithoutObservation],[
-    row(at,5,{observedMinPrice:.50}),row(at,4,{observedMinPrice:.40}),
-    row(aboveGrade,5,{observedMinPrice:.51}),row(aboveTrend,5,{observedMinPrice:.02})]);
+    row(at,5,{observedMinPrice:1.00}),row(at,4,{observedMinPrice:.80}),
+    row(aboveGrade,5,{observedMinPrice:1.01}),row(aboveTrend,5,{observedMinPrice:.02})]);
   await p.run("loadPortfolio()");await p.run("loadData()");p.run("loadRandomCards()");
   assert.deepEqual(new Set(JSON.parse(p.run("JSON.stringify(randomCards.map(c=>c.nomCarte))"))),
     new Set([aboveGrade.nomCarte,aboveTrend.nomCarte,cheapWithoutObservation.nomCarte]));
