@@ -10,7 +10,7 @@ const grades=["PO","PL","LP","GD","EX","NM"];
 const card=i=>({nomCarte:"Card "+i,edition:"Fifth Edition",langue:"French",cardmarketId:i+1,trendPrice:i+1});
 const defaultSource="Forfait initialisation 0.02 EUR";
 const row=(c,i,more={})=>({...c,id:"row-"+c.nomCarte+"-"+i,observationDate:"2026-01-01",condition:grades[i%6],observedMinPrice:1,...more});
-function page(cards,observations) {
+function page(cards,observations,options={}) {
   const elements=new Map(),posts=[],gets=[];
   const element=id=>{
     if(!elements.has(id))elements.set(id,{value:"",innerHTML:"",textContent:"",style:{},appendChild(){},focus(){}});
@@ -22,10 +22,10 @@ function page(cards,observations) {
     fetch:async(url,opts={})=>{
       let data;
       if(String(url).endsWith("cards.json"))data={cards};
-      else if(String(url).endsWith("watchlist.json"))data={watchlistCards:[]};
+      else if(String(url).endsWith("watchlist.json"))data={watchlistCards:options.watchlist||[]};
       else if(opts.method==="GET"){
         gets.push(String(url));
-        data=String(url).includes("stock=1")?{ok:true,stocks:[]}:{ok:true,observations,trackedCards:[]};
+        data=String(url).includes("stock=1")?{ok:true,stocks:[]}:{ok:true,observations,trackedCards:options.trackedCards||[]};
       }else{
         const body=JSON.parse(opts.body);posts.push(body);
         const saved=(body.cards||[body]).flatMap(c=>c.entries.map((entry,i)=>({...c,...entry,id:"saved:"+c.nomCarte+i,observationDate:new Date().toISOString().slice(0,10),source:"Cardmarket"})));
@@ -87,7 +87,7 @@ test("forfeit-only cheap references complete coverage but do not return in quick
 test("low own Trend with cheap observations is removed from repeats even on a large percentage anomaly",async()=>{
   const cheap=(i,trendPrice)=>({...card(i),trendPrice,avg30:.10,avg1:.49,avg7:.14,
     usesExternalReference:false,marketReferenceType:"same_printing_market"});
-  const cloak=cheap(0,.23),shaman=cheap(1,.16),boundary=cheap(2,.30),above=cheap(3,.31);
+  const cloak=cheap(0,.23),shaman=cheap(1,.16),boundary=cheap(2,.50),above=cheap(3,.51);
   const missing=cheap(4,.05),valuable={...cheap(5,.08),nomCarte:"War Elephant (V.2)"};
   const cards=[cloak,shaman,boundary,above,missing,valuable];
   const observations=[cloak,shaman,boundary,above].flatMap(c=>grades.map((_,i)=>row(c,i,{observedMinPrice:.02})));
@@ -101,22 +101,51 @@ test("low own Trend with cheap observations is removed from repeats even on a la
   assert.match(p.element("log").textContent,/3 référence.s. de faible valeur/);
   assert.equal(p.posts.length,0);
 });
-test("missing or proxy Trend is not treated as a cheap own price; latest observations per grade protect real value",async()=>{
+test("cheap FWB proxy and missing Trend are skipped only with own good-grade evidence; valuable grades remain",async()=>{
   const make=(i,extra={})=>({...card(i),trendPrice:.10,avg30:.05,avg1:.40,usesExternalReference:false,...extra});
-  const proxy=make(0,{edition:"Foreign White Bordered",usesExternalReference:true,marketReferenceType:"same_card_different_printing_proxy"});
+  const proxy=make(0,{nomCarte:"Ironroot Treefolk",edition:"Foreign White Bordered",trendPrice:.18,avg30:.12,avg1:.35,avg7:.13,usesExternalReference:true,marketReferenceRole:"evolution_only",marketReferenceType:"same_card_different_printing_proxy"});
   const missing=make(1,{trendPrice:0,nmPrice:.10});
   const corrected=make(2),stillValuable=make(3);
-  const observations=[row(proxy,5,{observedMinPrice:.02}),row(missing,5,{observedMinPrice:.02}),
+  const valuableProxy={...proxy,nomCarte:"Valuable FWB"};
+  const poOnly=make(4,{trendPrice:0,nmPrice:.02});
+  const risingProxy={...proxy,nomCarte:"Rising FWB",trendPrice:.51};
+  const observations=[...grades.map((_,i)=>row(proxy,i,{observedMinPrice:.02})),row(missing,5,{observedMinPrice:.02}),
     row(corrected,5,{observedMinPrice:10,observationDate:"2025-01-01"}),
     row(corrected,5,{id:"new-corrected",observedMinPrice:.02,observationDate:"2026-01-01"}),
     row(stillValuable,5,{observedMinPrice:10,observationDate:"2025-01-01"}),
-    row(stillValuable,4,{observedMinPrice:.02,observationDate:"2026-01-01"})];
-  const p=page([proxy,missing,corrected,stillValuable],observations);
+    row(stillValuable,4,{observedMinPrice:.02,observationDate:"2026-01-01"}),
+    row(valuableProxy,5,{observedMinPrice:15}),
+    row(poOnly,0,{observedMinPrice:.02}),
+    row(risingProxy,5,{observedMinPrice:.02})];
+  const p=page([proxy,missing,corrected,stillValuable,valuableProxy,poOnly,risingProxy],observations);
   await p.run("loadPortfolio()");await p.run("loadData()");
+  const skipped=JSON.parse(p.run("JSON.stringify(allSelectableCards.filter(lowValuePriceRepeat).map(c=>c.nomCarte))"));
+  assert.deepEqual(new Set(skipped),new Set([proxy.nomCarte,missing.nomCarte,corrected.nomCarte]));
   p.run("loadRandomCards()");
-  const selected=JSON.parse(p.run("JSON.stringify(randomCards.map(c=>c.nomCarte))"));
-  assert.deepEqual(new Set(selected),new Set([proxy.nomCarte,missing.nomCarte,stillValuable.nomCarte]));
+  assert.ok(!JSON.parse(p.run("JSON.stringify(randomCards.map(c=>c.nomCarte))")).includes(proxy.nomCarte));
   assert.equal(p.element("statCardsWithoutObservations").textContent,"0");
+  assert.equal(p.posts.length,0);
+});
+test("tracked-only cheap card can return to the queue when its own published Trend rises",async()=>{
+  const low={...card(0),trendPrice:.18},rise={...card(1),trendPrice:.51},unknown={...card(2),trendPrice:0};
+  const p=page([], [row(low,5,{observedMinPrice:.02,source:defaultSource}),
+    row(rise,5,{observedMinPrice:.02,source:defaultSource}),row(unknown,4,{observedMinPrice:.02})],
+    {trackedCards:[low,rise,unknown],watchlist:[low,rise]});
+  await p.run("loadPortfolio()");await p.run("loadData()");p.run("loadRandomCards()");
+  assert.deepEqual(JSON.parse(p.run("JSON.stringify(randomCards.map(c=>c.nomCarte))")),[rise.nomCarte]);
+  assert.equal(p.element("statCardsWithoutObservations").textContent,"0");
+  assert.equal(p.posts.length,0);
+});
+test("the 0.50 EUR threshold is inclusive for both latest grades and market Trend",async()=>{
+  const at={...card(0),trendPrice:.50},aboveGrade={...card(1),trendPrice:.30},
+    aboveTrend={...card(2),trendPrice:.51},cheapWithoutObservation={...card(3),trendPrice:.10};
+  const p=page([at,aboveGrade,aboveTrend,cheapWithoutObservation],[
+    row(at,5,{observedMinPrice:.50}),row(at,4,{observedMinPrice:.40}),
+    row(aboveGrade,5,{observedMinPrice:.51}),row(aboveTrend,5,{observedMinPrice:.02})]);
+  await p.run("loadPortfolio()");await p.run("loadData()");p.run("loadRandomCards()");
+  assert.deepEqual(new Set(JSON.parse(p.run("JSON.stringify(randomCards.map(c=>c.nomCarte))"))),
+    new Set([aboveGrade.nomCarte,aboveTrend.nomCarte,cheapWithoutObservation.nomCarte]));
+  assert.equal(p.run("randomCards[0].nomCarte"),cheapWithoutObservation.nomCarte);
   assert.equal(p.posts.length,0);
 });
 test("when every card has an inexpensive own Trend and cheap recorded prices, no repeat is forced",async()=>{

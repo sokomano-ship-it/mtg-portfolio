@@ -115,9 +115,10 @@
   Priorité aux cartes sans observation, puis aux anomalies Cardmarket
   nécessitant un contrôle manuel, puis aux cartes pour lesquelles
   un nouveau relevé améliorera le plus le modèle. Après une première saisie,
-  les cartes dont le Trend propre et tous les derniers prix saisis par état
-  sont positifs et au plus égaux à 0,30 € ne sont plus proposées automatiquement.
-  Un prix saisi plus élevé ou un Trend non confirmé reste contrôlable.
+  les cartes dont tous les derniers prix saisis par état sont au plus égaux à
+  0,50 € et dont le Trend ne dépasse pas 0,50 € ne sont plus proposées.
+  En l'absence de Trend propre (ex. FWB), un relevé NM ou EX est nécessaire
+  pour cette exclusion ; le Trend indirect ne sert que de signal de remontée.
 </p>
 <div class="obs-summary" aria-live="polite" style="margin: 14px 0;">
 <div class="obs-summary-card"><span>Cartes sans aucune saisie</span><strong id="statCardsWithoutObservations">—</strong></div>
@@ -290,7 +291,8 @@ let observationDataLoaded = false;
 let observationIndex = new Map();
 let observationIds = new Set();
 const CHEAP_DEFAULT_SOURCE = "Forfait initialisation 0.02 EUR";
-const QUICK_PRICE_REPEAT_MIN_TREND = 0.30;
+const QUICK_PRICE_REPEAT_MIN_TREND = 0.50;
+let priceQueueQuotes = new Map();
 let dataLoading = false;
 let priceSaveBusy = false;
 function observationDateValue(row) {
@@ -499,8 +501,10 @@ function valuePriorityScore(value) {
 
 // Only the quick repeat queue is affected: never change a quote, observation or model.
 function lowValuePriceRepeat(card) {
-    const trend = Number(card.priceQueueDirectTrend || 0);
-    if (!Number.isFinite(trend) || trend <= 0 || trend > QUICK_PRICE_REPEAT_MIN_TREND) return false;
+    // A proxy or a missing Trend cannot establish the value of the printing.
+    // Still let a rising quote bring the card back into the queue.
+    const trend = Number(card.priceQueueMarketTrend || 0);
+    if (Number.isFinite(trend) && trend > QUICK_PRICE_REPEAT_MIN_TREND) return false;
     // A very low trend may itself be wrong (e.g. War Elephant V.2).
     // Keep an impression reviewable when its latest own recorded grade is worth more.
     const latest = new Map();
@@ -514,7 +518,10 @@ function lowValuePriceRepeat(card) {
         if (!prev || date > prev.date || (date === prev.date && value > prev.value))
             latest.set(grade, {date, value});
     }
-    return latest.size > 0 && [...latest.values()].every(row => row.value <= QUICK_PRICE_REPEAT_MIN_TREND);
+    const ownTrend = Number(card.priceQueueDirectTrend || 0);
+    const hasGoodGrade = latest.has("NM") || latest.has("EX");
+    return (ownTrend > 0 || hasGoodGrade) && latest.size > 0 &&
+        [...latest.values()].every(row => row.value <= QUICK_PRICE_REPEAT_MIN_TREND);
 }
 
 function marketAnomalyForCard(card) {
@@ -909,7 +916,7 @@ function loadRandomCards() {
         .filter(card => {
             if (card.observationCount <= 0) return false;
             if (lowValuePriceRepeat(card)) { lowValueSkipped++; return false; }
-            return (!onlyCheapDefaults(card) || currentMarketValueForCard(card) > 0.15) &&
+            return (!onlyCheapDefaults(card) || Math.max(card.marketValue,card.priceQueueMarketTrend||0) > 0.15) &&
                 daysSinceLastObservation(card) >= 1;
         })
         .map(card => {
@@ -1363,6 +1370,11 @@ async function loadData() {
     trackedCards = data.trackedCards || [];
     replaceObservations(data.observations || []);
     observationDataLoaded = true;
+    // The compact API tracked rows contain no market prices. Use the already
+    // published watchlist once per data load so a cheap tracked card can re-enter
+    // if its quote rises. No fetch or scan when proposing the next three cards.
+    if(trackedCards.length) await loadPriceQueueQuotes();
+    else priceQueueQuotes = new Map();
     renderTrackedCards();
     renderTrackedStats();
     rebuildSelectableCards();
@@ -1375,6 +1387,25 @@ async function loadData() {
   } finally { dataLoading = false; }
 }
 
+async function loadPriceQueueQuotes() {
+  const quotes = new Map();
+  try {
+    const res = await fetch("data/watchlist.json",{cache:"no-store"});
+    if(!res.ok) throw new Error("Watchlist indisponible");
+    const data = await res.json();
+    for(const card of data.watchlistCards || []) {
+      if(!card.nomCarte || !card.edition || !card.langue || card.isActive===0) continue;
+      const key = cardKey(card);
+      const trend = stockPositivePrice(card.trendPrice);
+      const direct = stockDirectTrend(card);
+      const prev = quotes.get(key)||{};
+      quotes.set(key,{trend:Math.max(trend,prev.trend||0),direct:Math.max(direct,prev.direct||0)});
+    }
+  } catch(e) {
+    // Portfolio and observed-grade fallback stay usable if this export is missing.
+  }
+  priceQueueQuotes = quotes;
+}
 async function loadPortfolio() {
   try {
     const response = await fetch("data/cards.json", { cache: "no-store" });
@@ -1409,6 +1440,7 @@ function dedupePortfolioCards(cards) {
       trendPrice: card.trendPrice || card.nmPrice || card.priceTrend || 0,
       // Do not mistake an NM fallback or a Revised/Italian proxy for a low own Trend.
       priceQueueDirectTrend: stockDirectTrend({...card, trendPrice:card.trendPrice || card.priceTrend || 0}),
+      priceQueueMarketTrend: stockPositivePrice(card.trendPrice || card.priceTrend),
       avg30: card.avg30 || card.avg30Price || 0,
       avg7: card.avg7 || card.avg7Price || 0,
       avg1: card.avg1 || card.avg1Price || 0,
@@ -1456,7 +1488,11 @@ function rebuildSelectableCards() {
     if (!map.has(key)) map.set(key, cardFromTrackedCard(card));
   });
 
-  allSelectableCards = [...map.values()].sort((a, b) =>
+  allSelectableCards = [...map.values()].map(card=>{
+    const quote=priceQueueQuotes.get(cardKey(card));
+    return {...card,priceQueueMarketTrend:Math.max(card.priceQueueMarketTrend||0,quote?.trend||0),
+      priceQueueDirectTrend:Math.max(card.priceQueueDirectTrend||0,quote?.direct||0)};
+  }).sort((a, b) =>
     `${a.nomCarte} ${a.edition} ${a.langue}`.localeCompare(
       `${b.nomCarte} ${b.edition} ${b.langue}`
     )
