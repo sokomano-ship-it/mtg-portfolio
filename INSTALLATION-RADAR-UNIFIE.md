@@ -1,4 +1,4 @@
-# Radar unifié et contrôle des saisies
+# Radar unifié et email quotidien
 ## Installation
 
 Décompresser l'archive dans la racine du projet `C:\Users\sokom\Documents\mtg-portfolio2`,
@@ -10,7 +10,7 @@ Dans CMD :
 
 ```cmd
 cd /d C:\Users\sokom\Documents\mtg-portfolio2
-git add .gitignore backend/analytics/radarCatchup.js backend/analytics/radarMarketAssessment.js backend/analytics/radarPurchase.js backend/analytics/radarPurchaseEmail.js backend/updateExternalMarketRadar.js backend/sendAlerts.js backend/tests/radarPurchase.test.js backend/tests/observationAudit.test.js frontend/index.html frontend/script.js frontend/radar-catchup.js frontend/style.css frontend/admin.html frontend/observation-audit.js INSTALLATION-RADAR-UNIFIE.md
+git add .gitignore backend/analytics/radarCatchup.js backend/analytics/radarMarketAssessment.js backend/analytics/radarPurchase.js backend/analytics/radarPurchaseEmail.js backend/updateExternalMarketRadar.js backend/sendAlerts.js backend/tests/radarPurchase.test.js frontend/index.html frontend/script.js frontend/radar-catchup.js frontend/style.css INSTALLATION-RADAR-UNIFIE.md
 node --test backend/tests/*.test.js
 git status --short
 git commit -m "Unify MTG radar signals and daily email"
@@ -71,24 +71,19 @@ restent calculés ; la page et le mail le précisent. Un rapport du jour vide
 donne un mail indiquant qu'aucun signal n'a été retenu. Aucune modification
 des secrets SMTP ni de la fréquence de l'alerte.
 
-## Contrôle des saisies dans Administration
+## Audit a posteriori des saisies (séparé)
 
-La section « Contrôle des erreurs de saisie possibles » compare uniquement
-les observations manuelles de la même impression/variante/langue. Une
-observation isolée des autres états du même jour (rapport >= 10, écart
->= 2 EUR, confirmé par la référence historique du relevé ou rapport >= 30)
-ou une rupture >= 10 fois la médiane d'au moins deux dates antérieures
-du même état (écart >= 2 EUR) déclenche une vérification manuelle.
-Les forfaits automatiques de 0,02 EUR sont ignorés par ce contrôle.
-Les formulaires de saisie rapide et manuelle avertissent et demandent
-confirmation pour les cas sévères détectés. Aucune donnée n'est supprimée,
-changée, lissée ou filtrée dans le moteur de prix. Une hausse légitime peut
-être signalée ; les erreurs moins marquées peuvent ne pas être détectées.
-Corriger vous-même uniquement les saisies effectivement erronées.
+Cette version ne change pas le panneau Administration, ne demande aucune
+confirmation à la saisie et ne contient aucun contrôle de saisie automatique.
+L'audit des observations historiques réelles est un exercice séparé effectué
+sur un export à jour de Turso. Aucun prix ou historique n'est modifié.
+Si la précédente archive avec contrôle de saisie a déjà été installée,
+ne pas utiliser cette archive seule pour la désinstaller : demander le
+correctif de restauration de l'administration adapté à la version installée.
 
 ## Vérification
 
-152 tests automatisés réussis, dont contrôle de saisie, variantes, prix,
+147 tests automatisés réussis, dont variantes, prix,
 absence de quota, déduplication, statistiques, rendu, génération de l'email,
 absence de FX et fraîcheur des données. Rejeu des rapports du 22/12/2026 :
 38 impressions retenues (2 rattrapages potentiels, 36 signaux de marché,
