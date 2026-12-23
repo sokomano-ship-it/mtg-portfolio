@@ -1,4 +1,4 @@
-
+﻿
 // Symboles d'édition légers (SVG Scryfall, chargés uniquement lorsqu'affichés).
 // FBB et FWB reprennent volontairement le symbole Revised.
 const MTG_EDITION_CODES = Object.freeze({
@@ -10918,7 +10918,22 @@ function setupOpportunityFilters() {
     }
 }
 
-async function loadOpportunities() {
+function loadOpportunities() {
+    if (typeof window.loadRadarPurchase === "function") window.loadRadarPurchase();
+    const details=document.getElementById("radar-full-details");
+    if (!details) return loadRadarDetails();
+    if (details.open) loadRadarDetails();
+    if (!details.dataset.loaderAttached) {
+        details.dataset.loaderAttached="1";
+        details.addEventListener("toggle",()=>{
+            if(details.open&&!details.dataset.loaded) {
+                details.dataset.loaded="1";
+                loadRadarDetails();
+            }
+        });
+    }
+}
+async function loadRadarDetails() {
 
     const status =
         document.getElementById(
@@ -10970,9 +10985,7 @@ async function loadOpportunities() {
 setupRadarSorting();
         updateRadarLevelCounts();
 
-        updateRadarLearningState(
-            radarData
-        );
+        updateRadarLearningState(allRadarRows);
 
         renderRadar();
 

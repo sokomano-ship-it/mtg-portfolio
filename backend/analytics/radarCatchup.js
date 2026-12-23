@@ -215,7 +215,7 @@ function buildCatchupReport(history,fxData,{asOf,printings=[],stockSummaries=nul
   for(const c of exact){
     const m=ownSummary(c,end,fx,start);if(!m)continue;
     const {raw,...current}=m;
-    const entry={name:c.card,edition:c.edition,language:c.lang,stock:stockFor(c.key),current};
+    const entry={name:c.card,edition:c.edition,language:c.lang,cardmarketProductId:c.cm,stock:stockFor(c.key),current};
     if(current.eligible){
       qualified++;
       const closePrice=e=>e.price>=raw.eu/RULE.priceFactor&&e.price<=raw.eu*RULE.priceFactor;

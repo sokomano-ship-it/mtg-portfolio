@@ -5765,3 +5765,20 @@ body.edition-checklist-page .checklist-wrap h2 {margin-top:0;}
 .catchup-more > summary { cursor: pointer; }
 
 .mtg-performance-reference { display: block; font-size: 10px; color: #b6c8db; line-height: 1.2; white-space: nowrap; }
+
+.radar-purchase { margin: 12px 0 16px; }
+#radar-purchase-list { display:grid; gap:9px; }
+.catchup-buy-card { background:#142031; border:1px solid #38536b; border-radius:8px; padding:12px; }
+.catchup-buy-card p { margin:5px 0; }
+.catchup-buy-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.catchup-buy-target { display:block; font-size:1.04rem; color:#d5e9ff; margin:6px 0; }
+.catchup-purchase-badge { display:inline-block; padding:4px 8px; border-radius:5px; font-size:.82rem; font-weight:700; border:1px solid currentColor; }
+.catchup-purchase-priority { color:#82e0aa; }
+.catchup-purchase-potential { color:#ffd184; }
+.catchup-purchase-watch { color:#d5bccb; }
+.catchup-purchase-none { color:#b5c3d1; }
+.catchup-market-link { display:inline-block; margin-top:5px; color:#91caff; font-size:.85rem; }
+#price-audit-list td { white-space:normal; }
+#price-audit-list .audit-reason { color:#ffd184; }
+.catchup-purchase-fast { color:#91caff; }
+.catchup-purchase-market { color:#c8b7f9; }

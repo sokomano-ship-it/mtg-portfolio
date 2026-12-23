@@ -4,7 +4,10 @@
     select=document.getElementById("radar-catchup-select"),status=document.getElementById("radar-catchup-status"),
     result=document.getElementById("radar-catchup-result"),body=document.getElementById("radar-body");
   if(!panel||!search||!select||!status||!result)return;
-  let data=null,pending=null,activeKey=null,cards=[];
+  let data=null,pending=null,activeKey=null,cards=[],purchasePage=0,purchaseData=null,purchasePending=null;
+  const purchaseStatus=document.getElementById("radar-purchase-status"),
+    purchaseList=document.getElementById("radar-purchase-list"),purchaseMethod=document.getElementById("radar-purchase-method");
+  const levels={priority:["Priorité renforcée (exploratoire)","catchup-purchase-priority"],potential:["Signal potentiel","catchup-purchase-potential"],fast:["Alerte rapide US","catchup-purchase-fast"],market:["Signal de marché — à vérifier","catchup-purchase-market"],watch:["À surveiller — non retenu","catchup-purchase-watch"],none:["Pas de signal d'achat","catchup-purchase-none"],unavailable:["Données insuffisantes","catchup-purchase-none"]};
   const norm=s=>String(s||"").trim().toLowerCase().normalize("NFC").replace(/[’‘`]/g,"'").replace(/\s+/g," ");
   const keyOf=(name,ed)=>JSON.stringify([norm(name),({fwb:"foreign white bordered","foreign white border":"foreign white bordered",fbb:"foreign black bordered","foreign black border":"foreign black bordered"})[norm(ed)]||norm(ed)]);
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -37,6 +40,89 @@
     })();
     return pending;
   }
+  function purchaseBadge(p){
+    const l=levels[p?.level]||levels.unavailable;
+    return el("span",l[0],"catchup-purchase-badge "+l[1]);
+  }
+  function cardmarketLink(c){
+    if(!c.name)return null;
+    const a=el("a","Voir Cardmarket","catchup-market-link");
+    // Search by exact card name; the user selects the displayed edition/language.
+    a.href="https://www.cardmarket.com/fr/Magic/Products/Search?searchString="+encodeURIComponent(c.name.replace(/\s*\(v\.?\s*\d+\)\s*$/i,""));
+    a.textContent="Rechercher sur Cardmarket";
+    a.target="_blank";a.rel="noopener noreferrer";return a;
+  }
+  function targetText(p){
+    if(!p?.targets)return "Prix cible indisponible — relevé NM/EX propre nécessaire.";
+    const t=p.targets;
+    return t.language+" · NM : "+money(t.values.NM)+" · EX : "+money(t.values.EX);
+  }
+  async function openCard(key){
+    const c=purchaseData?.cards[key]||data?.cards[key];if(!c)return;
+    panel.open=true;search.value=c.name;activeKey=key;
+    await load();
+    if(activeKey!==key)return;
+    if(data?.cards[key]){updateOptions(key);render(key);}
+    else result.replaceChildren(el("p","Diagnostic détaillé indisponible pour cette impression. Le signal de marché reste disponible ci-dessus.","section-help"));
+    panel.scrollIntoView({block:"start",behavior:"smooth"});
+  }
+  function signalText(c){
+    const a=c.purchase,m=a.market||c.current||{};
+    const bits=["Europe "+money(m.eu),"US "+money(m.us)];
+    if(Number.isFinite(m.us1))bits.push("US 1 j "+signed(m.us1));
+    if(Number.isFinite(m.us30))bits.push("US 30 j "+signed(m.us30));
+    if(Number.isFinite(m.eu30))bits.push("Europe 30 j "+signed(m.eu30));
+    return bits.join(" · ");
+  }
+  function renderShortlist(){
+    if(!purchaseStatus||!purchaseList||!purchaseData)return;
+    purchaseList.replaceChildren();
+    const p=purchaseData.purchase;
+    purchaseStatus.textContent=purchaseData.asOf+" · "+p.shortlist.length+" impression(s) à examiner · "+p.priorityCount+" priorité(s) renforcée(s). Pas de quota."+(purchaseData.catchupAvailable===false?" Rattrapage indisponible : autres signaux affichés.":"");
+    if(purchaseMethod)purchaseMethod.textContent=p.method+" "+p.targetMethod+" Le stock reste informatif ; aucun changement du moteur de prix.";
+    if(!p.shortlist.length){
+      purchaseList.append(el("p","Aucun signal retenu aujourd’hui.","catchup-reading"));return;
+    }
+    const size=20,start=purchasePage*size;
+    for(const key of p.shortlist.slice(start,start+size)){
+      const c=purchaseData.cards[key];if(!c?.purchase)continue;
+      const a=c.purchase,card=el("article",undefined,"catchup-buy-card");
+      const heading=el("div",undefined,"catchup-buy-heading"),name=el("button",c.name+" — "+c.edition,"radar-catchup-link");
+      name.type="button";name.addEventListener("click",()=>openCard(key));
+      heading.append(name,purchaseBadge(a));card.append(heading);
+      card.append(el("p",(a.triggers||[]).join(" · ")));
+      card.append(el("p",signalText(c)),el("p",a.reason,"section-help"));
+      if(["priority","potential"].includes(a.level))card.append(el("p","Rattrapage théorique "+signed(c.current?.scenarioPct)+" · "+a.closeCases+" cas proches à 30 j, excès médian "+signed(a.closeExcess," pts")+".","section-help"));
+      card.append(el("strong",targetText(a),"catchup-buy-target"));
+      card.append(el("p","Stock : "+stockText(c),"section-help"));
+      const link=cardmarketLink(c);if(link)card.append(link);
+      purchaseList.append(card);
+    }
+    if(p.shortlist.length>size){
+      const nav=el("div",undefined,"catchup-buy-heading"),prev=el("button","Précédent"),next=el("button","Suivant");
+      prev.type=next.type="button";prev.disabled=purchasePage===0;next.disabled=start+size>=p.shortlist.length;
+      prev.addEventListener("click",()=>{purchasePage--;renderShortlist();});next.addEventListener("click",()=>{purchasePage++;renderShortlist();});
+      nav.append(prev,el("span","Page "+(purchasePage+1)+" / "+Math.ceil(p.shortlist.length/size)),next);purchaseList.append(nav);
+    }
+  }
+  async function loadPurchase(){
+    if(!purchaseStatus)return;
+    if(purchaseData)return purchaseData;
+    if(purchasePending)return purchasePending;
+    purchaseStatus.textContent="Chargement des signaux du radar…";
+    purchasePending=(async()=>{
+      try{
+        const res=await fetch("data/radar-purchase.json",{cache:"no-store"});
+        if(!res.ok)throw Error("Fichier non publié");
+        const json=await res.json();
+        if(json.version!==2||json.purchase?.version!==2||!Array.isArray(json.purchase.shortlist)||!json.cards)throw Error("Format indisponible");
+        purchaseData=json;renderShortlist();return json;
+      }catch(e){purchaseStatus.textContent="Sélection unifiée indisponible. Le radar détaillé reste accessible ci-dessous.";return null;}
+      finally{purchasePending=null;}
+    })();
+    return purchasePending;
+  }
+  if(typeof window!=="undefined")window.loadRadarPurchase=loadPurchase;
   function updateOptions(preferred=null,suppressAuto=false){
     if(!data)return;
     const q=norm(search.value), matches=q?cards.filter(([,c])=>norm(c.name+" "+c.edition).includes(q)):cards.filter(([,c])=>c.current?.eligible);
@@ -44,7 +130,7 @@
     select.replaceChildren(el("option","Choisir une impression"));
     select.firstChild.value="";
     for(const [key,c] of limited){
-      const o=el("option",c.name+" — "+c.edition+(c.current?.eligible?" • signal":""));o.value=key;select.append(o);
+      const o=el("option",c.name+" — "+c.edition+(c.purchase?(" • "+(levels[c.purchase.level]?.[0]||"")):c.current?.eligible?" • signal brut":""));o.value=key;select.append(o);
     }
     if(preferred&&data.cards[preferred]&&!limited.some(([k])=>k===preferred)){
       const c=data.cards[preferred],o=el("option",c.name+" — "+c.edition);o.value=preferred;select.append(o);
@@ -63,7 +149,7 @@
   }
   function stockText(c){
     const s=c.stock;
-    if(!s)return data.stockStatus==="available"?"Aucun relevé de stock":"Stock indisponible";
+    if(!s)return (purchaseData?.stockStatus||data?.stockStatus)==="available"?"Aucun relevé de stock":"Stock indisponible";
     if(s.count===null)return "Relevé de stock contradictoire";
     const text=fmt(s.count," ex.",0)+" · "+(s.date||"")+" · "+fmt(s.observations," relevé(s)",0);
     if(!s.previousDate||s.changeCount==null)return text+" · évolution non mesurable";
@@ -102,26 +188,34 @@
     activeKey=key;result.replaceChildren();
     const m=c.current;
     result.append(el("h3",c.name+" — "+c.edition,"catchup-title"));
-    if(!m){
-      result.append(el("p",c.reason,"section-help"),el("p",stockText(c),"section-help"));
-      return;
+    if(c.purchase){
+      const a=c.purchase,quick=el("div",undefined,"catchup-buy-card");
+      quick.append(purchaseBadge(a),el("p",a.reason),el("p",signalText(c)));
+      if(["priority","potential","fast","market"].includes(a.level))quick.append(el("strong",targetText(a),"catchup-buy-target"));
+      quick.append(el("p","Stock : "+stockText(c),"section-help"));
+      const link=cardmarketLink(c);if(link)quick.append(link);
+      result.append(quick);
     }
+    if(!m||!Array.isArray(m.conditions)){result.append(el("p",c.reason||"Diagnostic de rattrapage indisponible.","section-help"));return;}
+    const statsSection=el("details",undefined,"catchup-more");
+    statsSection.append(el("summary","Données et tests statistiques détaillés"));
+    result.append(statsSection);
     const grid=el("div",undefined,"catchup-grid");
     metric(grid,"TCGplayer",money(m.us),fmt(m.usd," $",2)+" · "+m.usDate);
     metric(grid,"Cardmarket Trend",money(m.eu),m.euDate);
     metric(grid,"Écart US/EU actuel",signed(m.premium),"Taux USD/EUR : "+num(m.usdEur,5)+" · "+m.fxDate);
     metric(grid,"Écart historique médian",signed(m.ownMedian),m.ownDays+" jours comparables avant aujourd'hui");
-    metric(grid,"Percentile historique",fmt(m.ownPercentile,"e"),"Rang de l'écart actuel dans son propre historique");
+    metric(grid,"Percentile historique",fmt(m.ownPercentile,"e"),"Pourcentage des jours historiques où l’écart était inférieur ou égal; pas une probabilité de hausse");
     metric(grid,"Scénario au retour à la médiane",money(m.scenarioPrice),m.scenarioPrice==null?"Au moins 30 jours comparables nécessaires":signed(m.scenarioPct)+" si le prix US reste constant");
-    result.append(grid,el("p","Disponibilité : "+stockText(c),"catchup-stock"));
+    statsSection.append(grid,el("p","Disponibilité : "+stockText(c),"catchup-stock"));
     const rules=el("div",undefined,"catchup-conditions");
     for(const [i,[text,pass]] of m.conditions.entries()){
       const values=[money(m.eu),signed(m.premium),signed(m.us30),signed(m.us14),signed(m.eu30)];
       const badge=el("span",(pass===true?"✓ ":pass===false?"✗ ":"— ")+text+" : "+values[i],pass===true?"catchup-condition pass":pass===false?"catchup-condition fail":"catchup-condition");
       rules.append(badge);
     }
-    result.append(rules);
-    if(!m.eligible){result.append(el("p","Le signal de rattrapage défini n'est pas réuni aujourd'hui. Les résultats des cohortes signalées ne s'appliquent pas à cette impression.","catchup-reading"));return;}
+    statsSection.append(rules);
+    if(!m.eligible){statsSection.append(el("p","Le signal de rattrapage défini n'est pas réuni aujourd'hui. Les résultats des cohortes signalées ne s'appliquent pas à cette impression.","catchup-reading"));return;}
     const close30=c.cohorts?.close?.find(x=>x.horizon===30),close60=c.cohorts?.close?.find(x=>x.horizon===60);
     const reading={
       insufficient:"Signal présent — comparables proches insuffisants pour établir un potentiel individuel.",
@@ -129,33 +223,33 @@
       negative_exploratory:"Signal présent — effet négatif exploratoire parmi les comparables proches.",
       not_demonstrated:"Signal présent — potentiel de rattrapage non démontré parmi les comparables proches."
     }[c.reading]||"Signal présent — diagnostic exploratoire.";
-    result.append(el("p",reading,"catchup-reading"));
-    result.append(el("p","Comparables proches : prix européen entre "+money(m.eu/2)+" et "+money(m.eu*2)+", écart US/EU à ±20 points de celui de la carte. "+(close30?close30.events+" cas proches à 30 j, "+close60.events+" à 60 j.":""),"section-help"));
-    result.append(createTable(headers,cohortRows(c.cohorts,["close","global"])));
-    result.append(el("p","¹ Test des signes par nom ; p indicatif, non confirmatoire. ² Europe en hausse ET réduction de l'écart US/EU. Moins de 10 noms ou de 3 dates = échantillon insuffisant.","section-help"));
+    statsSection.append(el("p",reading,"catchup-reading"));
+    statsSection.append(el("p","Comparables proches : prix européen entre "+money(m.eu/2)+" et "+money(m.eu*2)+", écart US/EU à ±20 points de celui de la carte. "+(close30?close30.events+" cas proches à 30 j, "+(close60?.events??0)+" à 60 j.":""),"section-help"));
+    statsSection.append(createTable(headers,cohortRows(c.cohorts,["close","global"])));
+    statsSection.append(el("p","¹ Test des signes par nom ; p indicatif, non confirmatoire. ² Europe en hausse ET réduction de l'écart US/EU. Moins de 10 noms ou de 3 dates = échantillon insuffisant.","section-help"));
     const more=el("details",undefined,"catchup-more");
     more.append(el("summary","Comparaisons complémentaires : prix, écart, édition et bloc"));
     more.append(createTable(headers,cohortRows(c.cohorts,["price","gap","edition","block"])));
-    result.append(more);
+    statsSection.append(more);
     if(c.closest30?.length){
       const examples=el("details",undefined,"catchup-more");
       examples.append(el("summary","Voir les situations historiques les plus proches à 30 jours"));
       examples.append(el("p","Jusqu'à huit cas, sélectionnés seulement par proximité du prix et de l'écart avant de connaître le résultat.","section-help"));
       examples.append(createTable(["Carte / édition","Date du signal","Trend initial","Écart US/EU","Europe après 30 j","Témoins"],c.closest30.map(e=>[
         e.name+" — "+e.edition,e.date,money(e.price),signed(e.premium),signed(e.returnPct),signed(e.controlPct)
-      ])));result.append(examples);
+      ])));statsSection.append(examples);
     }
     if(c.ownEpisodes?.length){
-      result.append(el("h4","Historique de cette impression uniquement"));
-      result.append(createTable(["Horizon","Épisodes passés terminés","Hausse médiane","Dernier épisode évalué"],c.ownEpisodes.map(x=>[
+      statsSection.append(el("h4","Historique de cette impression uniquement"));
+      statsSection.append(createTable(["Horizon","Épisodes passés terminés","Hausse médiane","Dernier épisode évalué"],c.ownEpisodes.map(x=>[
         x.horizon+" j",String(x.events),signed(x.median),x.last?x.last.date+" : "+signed(x.last.returnPct):"—"
       ])));
-      result.append(el("p","Les épisodes sur la seule carte sont descriptifs, séparés du test sur les autres cartes.","section-help"));
+      statsSection.append(el("p","Les épisodes sur la seule carte sont descriptifs, séparés du test sur les autres cartes.","section-help"));
     }
     const methodology=el("details",undefined,"catchup-more");
     methodology.append(el("summary","Méthode et limites"));
     methodology.append(el("p","Période : "+data.start+" → "+data.end+" · "+num(data.printings,0)+" impressions comparables.","section-help"));
-    const ul=el("ul");for(const line of data.limitations||[])ul.append(el("li",line));methodology.append(ul);result.append(methodology);
+    const ul=el("ul");for(const line of data.limitations||[])ul.append(el("li",line));methodology.append(ul);statsSection.append(methodology);
   }
   panel.addEventListener("toggle",()=>{if(panel.open)load();});
   search.addEventListener("input",()=>{activeKey=null;updateOptions();});

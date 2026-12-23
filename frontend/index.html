@@ -1026,12 +1026,7 @@ placeholder="Gain lot >=5"
             <div>
                 <h2>📡 Radar d'achat</h2>
 
-                <p class="section-help">
-                    Détection des cartes dont la hausse du prix modèle
-                    se confirme sur plusieurs horizons.
-                    Les estimations NM et EX servent de référence
-                    pour rechercher ensuite un prix intéressant sur Cardmarket.
-                </p>
+                <p class="section-help">Cartes à examiner sur Cardmarket : écart US/EU inhabituel, dynamique américaine et résultats historiques comparables.</p>
             </div>
 
             <div class="radar-history-info">
@@ -1043,23 +1038,13 @@ placeholder="Gain lot >=5"
 
         </div>
 
-        <div
-            id="radar-learning-banner"
-            class="radar-learning-banner"
-        >
-            <strong>🧪 Phase d'apprentissage</strong>
-
-            <span id="radar-learning-text">
-                Le Radar accumule actuellement son nouvel historique.
-                Les premiers signaux 14 jours apparaîtront lorsque
-                suffisamment de données seront disponibles.
-            </span>
-        </div>
-
-        <div id="opportunities-status">
-            Chargement du Radar...
-        </div>
-        <p class="section-help">Le stock indique uniquement le dernier relevé réel (toutes langues et états, hors foil). Deux relevés permettent une variation datée, pas une tendance quotidienne ni un volume vendu. Aucun effet sur le score ou le prix estimé.</p>
+        <section id="radar-purchase" class="radar-purchase" aria-label="Sélection d'achat">
+            <h3>Cartes à examiner</h3>
+            <p class="section-help">Une sélection commune : hausses rapides, tendances persistantes, momentum et rattrapage US/EU. Vérifie les offres avant tout achat.</p>
+            <p id="radar-purchase-status" class="section-help" role="status">Chargement à l'ouverture du radar…</p>
+            <div id="radar-purchase-list"></div>
+            <details class="catchup-more"><summary>Critères de sélection et calcul du prix cible</summary><p id="radar-purchase-method" class="section-help"></p></details>
+        </section>
         <details id="radar-catchup" class="radar-catchup">
             <summary>Diagnostic individuel — potentiel de rattrapage US/EU</summary>
             <div class="radar-catchup-search">
@@ -1079,6 +1064,25 @@ placeholder="Gain lot >=5"
         </details>
 
 
+        <details id="radar-full-details" class="radar-catchup">
+            <summary>Radar complet — alertes de marché, filtres et historique</summary>
+        <div
+            id="radar-learning-banner"
+            class="radar-learning-banner"
+        >
+            <strong id="radar-learning-title">Historique des marchés</strong>
+
+            <span id="radar-learning-text">
+                Le Radar accumule actuellement son nouvel historique.
+                Les premiers signaux 14 jours apparaîtront lorsque
+                suffisamment de données seront disponibles.
+            </span>
+        </div>
+
+        <div id="opportunities-status">
+            Chargement du Radar...
+        </div>
+        <p class="section-help">Le stock indique uniquement le dernier relevé réel (toutes langues et états, hors foil). Deux relevés permettent une variation datée, pas une tendance quotidienne ni un volume vendu. Aucun effet sur le score ou le prix estimé.</p>
         <div
             id="radar-level-toolbar"
             class="opportunity-level-toolbar"
@@ -1289,6 +1293,7 @@ placeholder="Gain lot >=5"
     <tbody id="radar-body"></tbody>
 
 </table>        </div>
+        </details>
 
     </section>
 

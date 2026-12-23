@@ -180,6 +180,17 @@
 </div>
 <p id="stockStatus" class="muted" aria-live="polite"></p>
 </div>
+<div class="admin-card" id="price-audit">
+<h2>Contrôle des erreurs de saisie possibles</h2>
+<p class="muted">Vérifie les écarts extrêmes entre états d'un même relevé et entre relevés du même état. Les alertes ne sont ni des corrections ni des exclusions du modèle.</p>
+<p id="price-audit-status" class="muted" role="status">Charge les données pour analyser les observations enregistrées.</p>
+<div class="obs-table-wrapper">
+<table class="obs-table"><thead><tr><th>Carte / édition / langue</th><th>Date</th><th>État</th><th>Prix saisi</th><th>Motif de vérification</th><th>Action</th></tr></thead>
+<tbody id="price-audit-list"><tr><td colspan="6" class="muted">Données non chargées.</td></tr></tbody></table>
+</div>
+<button id="price-audit-prev" type="button" onclick="changePriceAuditPage(-1)" disabled>Précédent</button>
+<button id="price-audit-next" type="button" onclick="changePriceAuditPage(1)" disabled>Suivant</button>
+</div>
 <div class="admin-card">
 <h2>🧹 Nettoyage base</h2>
 <p class="muted">
@@ -276,6 +287,7 @@
 <pre class="admin-log" id="log">Prêt.</pre>
 </div>
 </div>
+<script src="observation-audit.js"></script>
 <script>
 let trackedCards = [];
 let observations = [];
@@ -289,6 +301,49 @@ let observationIds = new Set();
 const CHEAP_DEFAULT_SOURCE = "Forfait initialisation 0.02 EUR";
 let dataLoading = false;
 let priceSaveBusy = false;
+let priceAuditRows=[],priceAuditPage=0;
+function auditApi(){return globalThis.MTGObservationAudit;}
+function refreshPriceAudit(){
+  if(!auditApi()||!observationDataLoaded)return;
+  priceAuditRows=auditApi().scan(observations);priceAuditPage=0;renderPriceAudit();
+}
+function renderPriceAudit(){
+  const body=$("price-audit-list"),status=$("price-audit-status");
+  if(!body||!status)return;
+  const size=25,start=priceAuditPage*size;
+  const pages=Math.max(1,Math.ceil(priceAuditRows.length/size));
+  status.textContent=priceAuditRows.length+" prix à vérifier sur "+observations.length+" observations chargées · page "+(priceAuditPage+1)+"/"+pages+".";
+  body.replaceChildren();
+  if(!priceAuditRows.length){
+    const tr=document.createElement("tr"),td=document.createElement("td");
+    td.colSpan=6;td.textContent="Aucune erreur potentielle détectée selon ces règles.";tr.appendChild(td);body.appendChild(tr);
+  }
+  for(const a of priceAuditRows.slice(start,start+size)){
+    const tr=document.createElement("tr");
+    for(const value of [a.nomCarte+" — "+a.edition+" — "+a.langue,a.date,a.condition,a.price.toFixed(2)+" €",a.reasons.join(" ; ")]){
+      const td=document.createElement("td");td.textContent=value;tr.appendChild(td);
+    }
+    const td=document.createElement("td"),link=document.createElement("a");
+    link.textContent="Voir les relevés";
+    link.href="market-observations.html?"+new URLSearchParams({rvCard:a.nomCarte,rvEdition:a.edition,rvLanguage:a.langue}).toString();
+    link.target="_blank";link.rel="noopener noreferrer";td.appendChild(link);tr.appendChild(td);body.appendChild(tr);
+  }
+  $("price-audit-prev").disabled=priceAuditPage===0;
+  $("price-audit-next").disabled=priceAuditPage+1>=pages;
+}
+function changePriceAuditPage(delta){
+  const next=priceAuditPage+delta;
+  if(next<0||next>=Math.max(1,Math.ceil(priceAuditRows.length/25)))return;
+  priceAuditPage=next;renderPriceAudit();
+}
+function suspiciousInputs(card,entries,snapshot){
+  return auditApi()?.input(card,entries,observationGroup(card)?.rows||[],snapshot)||[];
+}
+function warningText(a){return a.condition+" "+a.price.toFixed(2)+" € : "+a.reasons.join(" ; ");}
+function confirmSuspicious(rows){
+  if(!rows.length)return true;
+  return confirm("Prix potentiellement erroné(s), à vérifier :\n"+rows.map(a=>a.nomCarte+" — "+warningText(a)).join("\n")+"\n\nEnregistrer quand même les valeurs saisies ?");
+}
 function observationDateValue(row) {
   return String(row.observationDate || row.date || row.createdAt || "");
 }
@@ -1095,6 +1150,8 @@ function validateRandomRow(index) {
     }
   });
 
+  const card=randomCards[index];
+  if(card)warnings.push(...suspiciousInputs(card,randomEntriesForIndex(index),quickPayload(card,[]).marketSnapshot).map(warningText));
   const box = $(`random-warning-${index}`);
   if (!box) return;
 
@@ -1133,6 +1190,7 @@ async function refreshSavedObservations(result) {
   updateObservationCoverage();
   updateSelectedCardPanel();
   validateObservationInput();
+  refreshPriceAudit();
 }
 function setPriceSaveBusy(value) {
   priceSaveBusy = value;
@@ -1171,6 +1229,7 @@ async function saveQuickRows(indices) {
     rows.push({index,payload:quickPayload(card,entries)});
   }
   if(!rows.length) {log("Aucun prix saisi.");return;}
+  if(!confirmSuspicious(rows.flatMap(r=>suspiciousInputs(r.payload,r.payload.entries,r.payload.marketSnapshot))))return;
   setPriceSaveBusy(true);
   log("Enregistrement des observations en cours…");
   try {
@@ -1336,6 +1395,7 @@ async function loadData() {
     trackedCards = data.trackedCards || [];
     replaceObservations(data.observations || []);
     observationDataLoaded = true;
+    refreshPriceAudit();
     renderTrackedCards();
     renderTrackedStats();
     rebuildSelectableCards();
@@ -1618,9 +1678,13 @@ function validateObservationInput() {
     }
   });
 
+  const identity={nomCarte:$("nomCarte").value,edition:$("edition").value,langue:$("langue").value};
+  const snapshot={trendPrice:Number($("snapshotTrendPrice").value||0),avg30:Number($("snapshotAvg30").value||0),avg7:Number($("snapshotAvg7").value||0)};
+  warnings.push(...suspiciousInputs(identity,values.map(v=>({condition:v.condition,observedMinPrice:v.price})),snapshot).map(warningText));
   if (warnings.length) {
     $("inputValidationBox").className = "admin-validation-warning";
-    $("inputValidationBox").innerHTML = "⚠ " + warnings.join("<br>⚠ ");
+    $("inputValidationBox").style.whiteSpace="pre-line";
+    $("inputValidationBox").textContent = "⚠ " + warnings.join("\n⚠ ");
   } else {
     $("inputValidationBox").className = "admin-validation-ok";
     $("inputValidationBox").textContent = `✓ Cohérent. ${values.length} état(s) seront enregistrés.`;
@@ -1706,6 +1770,8 @@ if (validation.duplicates.length) {
   );
 }
 
+    const auditSnapshot={trendPrice:Number($("snapshotTrendPrice").value||0),avg30:Number($("snapshotAvg30").value||0),avg7:Number($("snapshotAvg7").value||0)};
+    if(!confirmSuspicious(suspiciousInputs(currentCard,entries,auditSnapshot)))return;
     const result = await api("POST", {
       type: "addConditionObservations",
       nomCarte: $("nomCarte").value,

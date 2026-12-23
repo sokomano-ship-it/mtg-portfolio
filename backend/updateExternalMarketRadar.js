@@ -8,6 +8,7 @@ const {stockSummaries,enrichStock,priorities}=require("./analytics/radarStock");
 const {exactVariant,reconcile,safeEntry}=require("./analytics/radarIdentity");
 const {backtest}=require("./analytics/radarBacktest");
 const {buildCatchupReport,fetchFxHistory}=require("./analytics/radarCatchup");
+const {attachPurchase,compactPurchase}=require("./analytics/radarPurchase");
 const { parser } = require("stream-json");
 const { pick } = require("stream-json/filters/pick.js");
 const { streamObject } = require("stream-json/streamers/stream-object.js");
@@ -3572,17 +3573,20 @@ if (
             console.warn("Backtest Radar indisponible :",error.message);
             writeJson(path.join(ROOT,"frontend","data","radar-backtest.json"),{error:"Calcul indisponible"});
         }
-        try {
-            const rates=await fetchFxHistory(asOf);
-            const report=buildCatchupReport(validHistory,rates,{asOf,printings,stockSummaries:stockData});
-            writeJson(path.join(ROOT,"frontend","data","radar-catchup.json"),report);
-            console.log("Diagnostic individuel :",report.printings,"impressions comparables,",report.qualified,"signaux de rattrapage.");
-        } catch(error) {
-            console.warn("Diagnostic individuel indisponible :",error.message);
-            // Never silently display yesterday's historical FX diagnostic as today's data.
-            writeJson(path.join(ROOT,"frontend","data","radar-catchup.json"),{asOf,error:"Historique de prix ou de taux de change indisponible pour le diagnostic individuel."});
-        }
     }
+    // Build the unified shortlist before daily SMTP and for Pages, even if FX fails.
+    let catchupReport;
+    try {
+        const rates=await fetchFxHistory(asOf);
+        catchupReport=buildCatchupReport(validHistory,rates,{asOf,printings,stockSummaries:stockData});
+    } catch(error) {
+        console.warn("Diagnostic individuel indisponible :",error.message);
+        catchupReport={version:1,asOf,error:"Historique de prix ou de taux de change indisponible pour le diagnostic individuel.",cards:{},stockStatus:stockData===null?"unavailable":"available"};
+    }
+    attachPurchase(catchupReport,readJson(path.join(ROOT,"frontend","data","watchlist.json"),{}),radar.rows);
+    writeJson(path.join(ROOT,"frontend","data","radar-purchase.json"),compactPurchase(catchupReport));
+    writeJson(path.join(ROOT,"frontend","data","radar-catchup.json"),catchupReport);
+    console.log("Radar unifié :",catchupReport.purchase.shortlist.length,"impressions retenues.");
     writeJson(
         RADAR_PATH,
         radar
