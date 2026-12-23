@@ -52,10 +52,25 @@
     a.textContent="Rechercher sur Cardmarket";
     a.target="_blank";a.rel="noopener noreferrer";return a;
   }
+  function targetQuality(t){
+    if(!t?.quality)return "indication";
+    const qualities=["NM","EX"].filter(g=>Number.isFinite(t.values?.[g])).map(g=>t.quality[g]);
+    return qualities.length&&qualities.every(q=>q==="supported")?"étayés":qualities.every(q=>q==="estimated")?"indicatifs · estimations":qualities.every(q=>q==="observed_only")?"indicatifs · relevés seuls":"partiellement étayés · à vérifier";
+  }
+  function preferenceText(t){
+    const p=t?.preference;
+    if(!p?.grade)return p?.reason||"État à comparer sur les offres";
+    const source=p.source==="observed"?"derniers relevés":"estimations";
+    return p.grade+" privilégié · EX −"+num(p.exSavingPct)+" % vs NM ("+source+")";
+  }
+  function pricePair(t,field){
+    const v=t?.[field]||{};
+    return ["NM","EX"].some(g=>Number.isFinite(v[g]))?"NM "+money(v.NM)+" / EX "+money(v.EX):null;
+  }
   function targetText(p){
-    if(!p?.targets)return "Prix cible indisponible — relevé NM/EX propre nécessaire.";
+    if(!p?.targets)return "Prix cible indisponible — "+(p?.targetUnavailableReason||"source propre ou identité à vérifier.");
     const t=p.targets;
-    return t.language+" · NM : "+money(t.values.NM)+" · EX : "+money(t.values.EX);
+    return t.language+" · Plafonds "+targetQuality(t)+" · "+pricePair(t,"values");
   }
   async function openCard(key){
     const c=purchaseData?.cards[key]||data?.cards[key];if(!c)return;
@@ -82,7 +97,19 @@
     const a=c.purchase,quick=el("div",undefined,"catchup-buy-card");
     quick.append(purchaseBadge(a),el("p",(a.triggers||[]).join(" · ")),el("p",a.reason),el("p",signalText(c)));
     if(["priority","potential"].includes(a.level))quick.append(el("p","Rattrapage théorique "+signed(c.current?.scenarioPct)+" · "+(a.closeCases??"—")+" cas proches à 30 j, excès médian "+signed(a.closeExcess," pts")+".","section-help"));
-    if(["priority","potential","fast","market"].includes(a.level))quick.append(el("strong",targetText(a),"catchup-buy-target"));
+    if(["priority","potential","fast","market"].includes(a.level)){
+      quick.append(el("strong",targetText(a),"catchup-buy-target"));
+      const t=a.targets;
+      if(t){
+        for(const [field,label] of [["estimates","Estimations du modèle"],["observed","Derniers relevés manuels"]]){
+          const pair=pricePair(t,field);if(pair)quick.append(el("p",label+" : "+pair,"section-help"));
+        }
+        quick.append(el("p",preferenceText(t),"catchup-grade-choice"));
+        if(Number.isFinite(t.modelConfidence))quick.append(el("p","Score de confiance du modèle : "+num(t.modelConfidence,0)+"/100 (indicateur, pas une probabilité).","section-help"));
+        if(t.preference?.grade)quick.append(el("p",t.preference.reason+" Préférence indicative sur le coût et l’état ; comparer les offres réelles. La baisse de prix EX ne garantit pas une meilleure revente.","section-help"));
+        if(t.identityVerified===false)quick.append(el("p","Identité de marché non confirmée pour le prix : vérifier l’impression avant d’utiliser ces indications.","section-help"));
+      }
+    }
     quick.append(el("p","Stock : "+stockText(c),"section-help"));
     const link=cardmarketLink(c);if(link)quick.append(link);
     return quick;
@@ -103,7 +130,7 @@
     wrap.setAttribute("aria-label","Sélection complète des signaux du jour, défilement vertical et horizontal");
     const table=el("table",undefined,"radar-purchase-table");
     const head=el("thead"),header=el("tr");
-    for(const text of ["Carte / édition","Signal","EU (€)","US (€)","US 1 j","US 30 j","EU 30 j","Cible NM / EX","Stock","Offres"]){
+    for(const text of ["Carte / édition","Signal","EU (€)","US (€)","US 1 j","US 30 j","EU 30 j","Cibles NM / EX","État privilégié","Stock","Offres"]){
       const th=el("th",text);th.scope="col";header.append(th);
     }
     head.append(header);table.append(head);
@@ -121,9 +148,20 @@
       for(const value of [m.us1,m.us30,m.eu30])tr.append(el("td",signed(value),"radar-purchase-number "+signClass(value)));
       const target=el("td",undefined,"radar-purchase-number");
       if(a.targets){
-        target.append(el("strong",money(a.targets.values?.NM)+" / "+money(a.targets.values?.EX)),el("small",a.targets.language,"radar-purchase-subline"));
-      }else{target.textContent="—";target.title=targetText(a);}
+        const t=a.targets;
+        target.append(el("strong",money(t.values?.NM)+" / "+money(t.values?.EX)));
+        const source=t.preference?.source==="observed"?"observed":"estimates",ref=pricePair(t,source);
+        if(ref)target.append(el("small",(source==="observed"?"Relevés : ":"Estim. : ")+money(t[source].NM)+" / "+money(t[source].EX),"radar-purchase-subline"));
+        target.append(el("small",t.language+" · "+targetQuality(t)+(t.identityVerified===false?" · identité à vérifier":""),"radar-purchase-subline"));
+        target.title=[targetText(a),pricePair(t,"estimates")?"Estimations : "+pricePair(t,"estimates"):null,pricePair(t,"observed")?"Derniers relevés : "+pricePair(t,"observed"):null,t.identityVerified===false?"Identité de marché non confirmée.":null].filter(Boolean).join(" · ");
+      }else{target.textContent="Indisponible";target.title=targetText(a);}
       tr.append(target);
+      const choice=el("td",undefined,"radar-grade-cell"),pref=a.targets?.preference;
+      if(pref?.grade){
+        choice.append(el("strong",pref.grade,"catchup-grade-choice"),el("small","EX −"+num(pref.exSavingPct)+" % · "+(pref.source==="observed"?"relevés":"estim."),"radar-purchase-subline"));
+        choice.title=preferenceText(a.targets)+". "+pref.reason+" Vérifier les offres.";
+      }else{choice.textContent="À vérifier";choice.title=preferenceText(a.targets);}
+      tr.append(choice);
       const stock=el("td",Number.isFinite(c.stock?.count)?fmt(c.stock.count," ex.",0):"—","radar-purchase-number");stock.title=stockText(c);tr.append(stock);
       const offers=el("td"),link=cardmarketLink(c);
       if(link){link.textContent="CM ↗";link.title="Rechercher sur Cardmarket";offers.append(link);}

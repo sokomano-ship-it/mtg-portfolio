@@ -28,7 +28,7 @@ test("unified list displays all 38 signals in a scrollable table, not full-width
     current:{scenarioPct:61.8},
     purchase:{level:i<2?"potential":"market",reason:"Comparables insuffisants",triggers:["Rattrapage US/EU"],
       market:{eu:9.91,us:16.85,us30:15.4,eu30:-16.6},
-      closeCases:9,closeExcess:7.1,targets:i%2?{language:"English",values:{NM:20,EX:15}}:null}
+      closeCases:9,closeExcess:7.1,targets:i%2?{language:"English",values:{NM:20,EX:15},estimates:{NM:25,EX:18.75},observed:{},quality:{NM:"estimated",EX:"estimated"},preference:{grade:"EX",source:"estimated",exSavingPct:25,reason:"Économie EX"}}:null}
   };
   const report={version:2,asOf:"2026-12-23",purchase:{version:2,shortlist:Object.keys(cards),priorityCount:0,method:"Méthode",targetMethod:"Cible"},cards};
   const window={};let requests=0;
@@ -43,6 +43,8 @@ test("unified list displays all 38 signals in a scrollable table, not full-width
   assert.equal(rows.length,38);
   assert.match(rows[37].textContent,/Card 37/);
   assert.match(rows[1].textContent,/20,00 € \/ 15,00 €/);
+  assert.match(rows[1].textContent,/indicatifs · estimations/);
+  assert.match(rows[1].textContent,/EX −25 % · estim\./);
   assert.match(get("radar-purchase-status").textContent,/38 impression/);
   await rows[0].find("button").listeners.click();
   const result=get("radar-catchup-result").textContent;

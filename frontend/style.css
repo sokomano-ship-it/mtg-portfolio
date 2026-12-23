@@ -5809,3 +5809,7 @@ body.edition-checklist-page .checklist-wrap h2 {margin-top:0;}
     #tab-opportunities .radar-page-heading { flex-wrap: wrap; gap: 5px; }
     .radar-purchase-table-wrap { max-height: 180px; }
 }
+
+/* Radar grade guidance stays inside the compact, scrolling table. */
+.radar-purchase-table .radar-grade-cell { min-width: 90px; }
+.catchup-grade-choice { color: #b6dcff; font-weight: 700; }

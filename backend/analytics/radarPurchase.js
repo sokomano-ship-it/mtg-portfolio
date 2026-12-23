@@ -27,46 +27,91 @@ function referenceIndex(exportData,asOf){
   const age=(Date.parse(asOf)-Date.parse(date))/86400000;
   const map=new Map();
   if(!Number.isFinite(age)||age<0||age>2||!Array.isArray(exportData.watchlistCards))return map;
+  const owners=new Map();
   for(const row of exportData.watchlistCards){
     if(!row.nomCarte||!row.edition||!row.langue||row.isActive===0)continue;
     const k=stockKey(row);
     if(!map.has(k))map.set(k,[]);
     map.get(k).push(row);
+    if(row.cardmarketId&&row.marketReferenceType==="same_printing_market"&&row.usesExternalReference!==true){
+      const id=String(row.cardmarketId);
+      if(!owners.has(id))owners.set(id,new Set());
+      owners.get(id).add(k);
+    }
+  }
+  for(const [k,rows] of map){
+    map.set(k,rows.map(r=>owners.get(String(r.cardmarketId||""))?.size>1?{...r,radarGradeIdAmbiguous:true}:r));
   }
   return map;
 }
-// Ceilings deliberately never exceed current estimates, even with a huge US premium.
-// Each quoted grade must have a direct observed minimum in this exact language/printing.
+// Grade guidance is separate from the market signal. Prices are not live offers.
+const gradeNames=["NM","EX"], exSavingThreshold=20;
+const minimum=values=>values.length?Math.min(...values):null;
+const cents=x=>Math.floor(x*100+1e-9)/100;
+function gradePreference(estimates,observed){
+  // Use matching-language manual observations for both grades when available;
+  // otherwise use the complete estimated pair. Never mix the two sources.
+  const complete=x=>gradeNames.every(g=>positive(x?.[g]));
+  const source=complete(observed)?"observed":complete(estimates)?"estimated":null;
+  if(!source)return {grade:null,reason:"Deux prix comparables NM/EX nécessaires."};
+  const pair=source==="observed"?observed:estimates;
+  if(pair.NM<pair.EX)return {grade:null,source,reason:"Prix NM inférieur au prix EX : vérifier les deux prix."};
+  const exSavingPct=100*(1-pair.EX/pair.NM),nmPremiumPct=100*(pair.NM/pair.EX-1);
+  // Heuristic, not a forecast of the relative resale returns of the grades.
+  const grade=exSavingPct+1e-9>=exSavingThreshold?"EX":"NM";
+  return {grade,source,exSavingPct:Math.round(exSavingPct*10)/10,nmPremiumPct:Math.round(nmPremiumPct*10)/10,
+    thresholdPct:exSavingThreshold,reason:grade==="EX"?"Économie EX d’au moins 20 % du prix NM.":"Surcoût NM jugé acceptable pour privilégier l’état."};
+}
 function targetsFor(c,rows,assessment){
   if(!["priority","potential","fast","market"].includes(assessment.level))return null;
-  if(!c.cardmarketProductId)return null;
-  const eligible=(rows||[]).filter(r=>String(r.cardmarketId||"")===String(c.cardmarketProductId)&&
-    r.marketReferenceType==="same_printing_market"&&r.usesExternalReference!==true&&Number(r.gradeModelConfidence)>=55&&Number(r.observationDaysCount)>0);
-  const grades=["NM","EX"],margin=assessment.level==="priority"?.10:assessment.level==="fast"||assessment.market?.eu30>=15?.20:.15;
+  const key=stockKey({nomCarte:c.name,edition:c.edition});
+  const exactRows=(rows||[]).filter(r=>r.langue&&stockKey(r)===key&&r.isActive!==0);
+  const ownMarket=r=>r.marketReferenceType==="same_printing_market"&&r.usesExternalReference!==true;
+  const id=String(c.cardmarketProductId||"");
+  const directIds=new Set(exactRows.filter(ownMarket).map(r=>String(r.cardmarketId||"")).filter(Boolean));
+  const usableModel=r=>!c.gradeIdentityConflict&&!r.radarGradeIdAmbiguous&&ownMarket(r)&&Boolean(r.cardmarketId)&&
+    (id?String(r.cardmarketId)===id:directIds.size===1);
+  // An own-grade manual observation may still be shown even when the automatic
+  // market mapping is unavailable. Never borrow the estimates of a proxy print.
+  const verified=r=>usableModel(r)&&Boolean(id)&&String(r.cardmarketId)===id;
+  const margin=assessment.level==="priority"?.10:assessment.level==="fast"||assessment.market?.eu30>=15?.20:.15;
   const upside=finite(c.current?.scenarioPct)&&finite(assessment.closeMedian)&&assessment.closeMedian>0&&["priority","potential"].includes(assessment.level)?Math.min(c.current.scenarioPct,assessment.closeMedian):null;
   const multiplier=upside===null?1-margin:Math.min(1-margin,(1+upside/100)/1.20);
-  // One language per ceiling, no substitution or mixing NM and EX across languages.
   const groups=new Map();
-  for(const r of eligible){
+  for(const r of exactRows){
     const l=norm(r.langue);
     if(!groups.has(l))groups.set(l,[]);
     groups.get(l).push(r);
   }
   const options=[];
   for(const group of groups.values()){
-    const values={};
-    for(const g of grades){
-      const refs=group.filter(r=>positive(r.estimatedByCondition?.[g])&&positive(r.lastObservedMinByCondition?.[g]))
-        .map(r=>Math.min(r.estimatedByCondition[g],r.lastObservedMinByCondition[g]));
-      // Conflicting duplicate copies are conservatively reconciled to their lowest valid level.
-      if(refs.length)values[g]=Math.floor((Math.min(...refs)*multiplier+1e-9)*100)/100;
-      if(!positive(values[g]))delete values[g];
+    const values={},estimates={},observed={},quality={};
+    const identityVerified=group.some(verified);
+    for(const g of gradeNames){
+      const models=group.filter(r=>usableModel(r)&&positive(r.estimatedByCondition?.[g]));
+      const est=minimum(models.map(r=>r.estimatedByCondition[g]));
+      const obs=minimum(group.filter(r=>positive(r.lastObservedMinByCondition?.[g])).map(r=>r.lastObservedMinByCondition[g]));
+      if(est!==null)estimates[g]=est;
+      if(obs!==null)observed[g]=obs;
+      const base=minimum([est,obs].filter(positive));
+      if(base===null)continue;
+      const ceiling=cents(base*multiplier);
+      if(!positive(ceiling))continue;
+      values[g]=ceiling;
+      const supported=models.some(r=>verified(r)&&Number(r.gradeModelConfidence)>=55&&Number(r.observationDaysCount)>0&&positive(r.lastObservedMinByCondition?.[g]));
+      quality[g]=supported?"supported":est!==null?"estimated":"observed_only";
     }
-    if(Object.keys(values).length)options.push({language:group[0].langue,values});
+    if(!Object.keys(values).length)continue;
+    const preference=gradePreference(estimates,observed);
+    const confidences=group.filter(usableModel).map(r=>Number(r.gradeModelConfidence)).filter(Number.isFinite);
+    options.push({language:group[0].langue,values,estimates,observed,quality,identityVerified,preference,
+      modelConfidence:confidences.length?Math.min(...confidences):null,
+      supportedGrades:gradeNames.filter(g=>quality[g]==="supported").length});
   }
-  options.sort((a,b)=>Object.keys(b.values).length-Object.keys(a.values).length||
+  options.sort((a,b)=>Object.keys(b.values).length-Object.keys(a.values).length||b.supportedGrades-a.supportedGrades||
     Number(norm(b.language)===norm(c.language))-Number(norm(a.language)===norm(c.language))||a.language.localeCompare(b.language));
-  return options.length?{...options[0],marginPct:100*margin,scenarioUsedPct:upside===null?null:Math.round(upside*10)/10}:null;
+  if(!options.length)return null;
+  return {...options[0],marginPct:100*margin,scenarioUsedPct:upside===null?null:Math.round(upside*10)/10};
 }
 const retained=new Set(["priority","potential","fast","market"]);
 const levelRank={priority:4,fast:3,potential:2,market:1};
@@ -110,9 +155,10 @@ function attachPurchase(report,exportData,radarRows=[]){
     if(m){
       a.triggers.push(m.type||"Alerte de marché");
       if(m.momentum&&m.momentum!=="—"&&m.momentum!==m.type)a.triggers.push(m.momentum);
+      if(c.cardmarketProductId&&m.cardmarketProductId&&String(c.cardmarketProductId)!==String(m.cardmarketProductId))c.gradeIdentityConflict=true;
       if(!c.cardmarketProductId&&m.cardmarketProductId)c.cardmarketProductId=m.cardmarketProductId;
-      // Do not trust a conflicting grade product if the two histories disagree.
-      if(!m.cardmarketProductId||c.cardmarketProductId!==m.cardmarketProductId)c.cardmarketProductId=null;
+      // A shared, unknown or conflicting radar product is not an independently verified grade price.
+      if(!m.cardmarketProductId||c.gradeIdentityConflict)c.cardmarketProductId=null;
       c.stock??=m.stock;
       if(!retained.has(catchup.level)){
         a.level=m.fast?"fast":"market";
@@ -122,6 +168,13 @@ function attachPurchase(report,exportData,radarRows=[]){
       }
     }
     a.targets=targetsFor(c,refs.get(key),a);
+    if(retained.has(a.level)&&!a.targets){
+      const own=refs.get(key);
+      const age=(Date.parse(report.asOf)-Date.parse(String(exportData?.generatedAt||"").slice(0,10)))/86400000;
+      a.targetUnavailableReason=!Number.isFinite(age)||age<0||age>2?"Export des estimations absent ou non récent.":
+        !own?.length?"Aucune référence NM/EX de cette impression dans la watchlist.":
+        "Aucun prix NM/EX propre exploitable : association ou données à vérifier.";
+    }
     c.purchase=a;
     if(retained.has(a.level))candidates.push({key,c,a});
   }
@@ -132,7 +185,7 @@ function attachPurchase(report,exportData,radarRows=[]){
   report.purchase={version:2,shortlist,rawSignals:report.qualified??null,eligible:candidates.length,marketCount:market.size,
     priorityCount:shortlist.filter(k=>report.cards[k].purchase.level==="priority").length,
     method:"Une seule ligne par impression, tous types confondus : alerte US 1j existante, hausse persistante/momentum/hausse de marché (score Radar existant ≥ 75), rupture/accélération confirmée avec hausse 14 j ≥ 10 %, ou forte hausse d’un marché sur 14/30/60 j (≥ 5/15/10 %). Rattrapage : écart inhabituel (≥ 90e percentile), scénario ≥ 10 %, avance US ≥ 10 points, cohorte générale favorable et ≥ 3 noms/3 dates proches avec effet positif à 30 j. Priorité renforcée seulement si comparables proches ≥ 10 noms et IC/p favorables. Pas de quota ; seuils heuristiques/exploratoires. Une hausse déjà constatée n'est pas une preuve d'achat.",
-    targetMethod:"Plafond indicatif par état = plus bas de l’estimation actuelle et du dernier minimum observé de la même impression/langue, avec décote de 10 % (priorité renforcée), 15 % (signal potentiel ou marché), 20 % (alerte rapide ou hausse EU ≥ 15 %). Pour le rattrapage uniquement, second plafond : scénario limité par la médiane des comparables proches à 30 j et le rattrapage théorique, divisé par 1,20. Arrondi inférieur au centime ; hypothèses prudentes non validées, hors frais. Pas de prix si le grade n’a pas d’observation propre ou si la confiance est < 55. Vérifier les offres réelles."};
+    targetMethod:"Plafond indicatif par état = plus bas de l’estimation actuelle et du dernier minimum observé de la même impression/langue, avec décote de 10 % (priorité renforcée), 15 % (signal potentiel ou marché), 20 % (alerte rapide ou hausse EU ≥ 15 %). Pour le rattrapage uniquement, second plafond : scénario limité par la médiane des comparables proches à 30 j et le rattrapage théorique, divisé par 1,20. Arrondi inférieur au centime ; hypothèses prudentes non validées, hors frais. Si un grade n’a pas de relevé propre, l’estimation de la même impression/langue donne un plafond seulement indicatif ; si le modèle n’est pas utilisable, seul le relevé propre est utilisé. Aucun prix proxy d’une autre impression. Un plafond est étayé lorsque le produit est vérifié, le grade observé et la confiance du modèle ≥ 55. Préférence d’état : comparer les deux derniers prix observés de la même langue, sinon les deux estimations ; EX si son prix est au moins 20 % inférieur au NM, NM sinon. Ce seuil est une préférence de coût/état, pas une preuve de rentabilité. Vérifier les offres réelles."};
   return report;
 }
 function compactPurchase(report){
@@ -145,4 +198,4 @@ function compactPurchase(report){
   }
   return {version:2,asOf:report.asOf,catchupAvailable:!report.error,stockStatus:report.stockStatus,purchase:report.purchase,cards};
 }
-module.exports={attachPurchase,assess,targetsFor,referenceIndex,marketCandidates,compactPurchase};
+module.exports={attachPurchase,assess,targetsFor,gradePreference,referenceIndex,marketCandidates,compactPurchase};

@@ -21,19 +21,69 @@ test("raw catch-up alone not a purchase signal; insufficient and negative compar
   assert.equal(assess(card({current:null})).level,"unavailable");
   assert.equal(assess(card({cohorts:{global:[sample({pairedSigns:{p:.12}})],close:[sample()]}})).level,"watch");
 });
-test("target uses exact product, one language, observed grade and cautious current cap, no mixed editions",()=>{
+test("supported targets preserve old cap; estimates and own observed prices are labelled when evidence is incomplete",()=>{
   const c=card(),a=assess(c);
   const t=targetsFor(c,[grade(),grade({langue:"French",cardmarketId:999,estimatedByCondition:{NM:90,EX:80}})],a);
   assert.deepEqual(t.values,{NM:27.9,EX:24.3});
+  assert.deepEqual(t.quality,{NM:"supported",EX:"supported"});
   assert.equal(t.language,"English");
-  assert.equal(targetsFor(c,[grade({marketReferenceType:"same_card_different_printing_proxy"})],a),null);
-  assert.equal(targetsFor(c,[grade({cardmarketId:999})],a),null);
-  assert.equal(targetsFor(c,[grade({observationDaysCount:0})],a),null);
-  assert.deepEqual(targetsFor(c,[grade({lastObservedMinByCondition:{NM:31}})],a).values,{NM:27.9});
+  assert.equal(t.preference.grade,"NM");
+  assert.equal(t.preference.source,"observed");
+  const proxy=targetsFor(c,[grade({marketReferenceType:"same_card_different_printing_proxy",usesExternalReference:true,estimatedByCondition:{NM:9999,EX:8888}})],a);
+  assert.deepEqual(proxy.estimates,{});
+  assert.deepEqual(proxy.quality,{NM:"observed_only",EX:"observed_only"});
+  assert.deepEqual(proxy.values,{NM:27.9,EX:24.3});
+  assert.equal(proxy.identityVerified,false);
+  const mismapped=targetsFor(c,[grade({cardmarketId:999,estimatedByCondition:{NM:9999,EX:8888}})],a);
+  assert.deepEqual(mismapped.estimates,{});
+  assert.equal(mismapped.identityVerified,false);
+  assert.deepEqual(mismapped.values,{NM:27.9,EX:24.3});
+  assert.equal(targetsFor(c,[grade({cardmarketId:999,lastObservedMinByCondition:{}})],a),null);
+  const noObs=targetsFor(c,[grade({observationDaysCount:0,gradeModelConfidence:45,lastObservedMinByCondition:{}})],a);
+  assert.deepEqual(noObs.values,{NM:31.5,EX:25.2});
+  assert.deepEqual(noObs.quality,{NM:"estimated",EX:"estimated"});
+  assert.deepEqual(noObs.estimates,{NM:35,EX:28});
+  assert.equal(noObs.preference.grade,"EX"); // EX is exactly 20% cheaper than NM.
+  assert.equal(noObs.preference.source,"estimated");
+  const mixed=targetsFor(c,[grade({lastObservedMinByCondition:{NM:31}})],a);
+  assert.deepEqual(mixed.values,{NM:27.9,EX:25.2});
+  assert.deepEqual(mixed.quality,{NM:"supported",EX:"estimated"});
+  assert.equal(mixed.preference.source,"estimated");
+  assert.equal(targetsFor(c,[grade({edition:"Revised"})],a),null);
+  assert.equal(targetsFor(c,[grade({nomCarte:"Treachery (V.2)"})],a),null);
   assert.equal(targetsFor(c,[grade()],{level:"watch"}),null);
   const weak={...a,level:"potential",closeMedian:1};
   assert.equal(targetsFor(c,[grade()],weak).values.NM,26.09);
   assert.equal(referenceIndex({generatedAt:"2026-12-19",watchlistCards:[grade()]},date).size,0);
+});
+test("NM/EX choice compares a complete homogeneous pair, thresholds and inversions explicit",()=>{
+  const {gradePreference}=require("../analytics/radarPurchase");
+  assert.equal(gradePreference({NM:100,EX:80},{}).grade,"EX");
+  assert.equal(gradePreference({NM:100,EX:80.01},{}).grade,"NM");
+  const pref=gradePreference({NM:100,EX:95},{NM:150,EX:85});
+  assert.equal(pref.grade,"EX");assert.equal(pref.exSavingPct,43.3);assert.equal(pref.source,"observed");
+  assert.equal(gradePreference({NM:100},{EX:70}).grade,null); // no mixed sources
+  assert.equal(gradePreference({NM:70,EX:90},{}).grade,null); // inverted grades
+  const c=card(),a=assess(c);
+  const nm=grade({estimatedByCondition:{NM:100},lastObservedMinByCondition:{NM:90}}),ex=grade({langue:"French",estimatedByCondition:{EX:60},lastObservedMinByCondition:{EX:55}});
+  const t=targetsFor(c,[nm,ex],a);
+  assert.equal(t.language,"English");assert.deepEqual(t.values,{NM:81});
+  assert.equal(t.preference.grade,null);
+  const noId=targetsFor(card({cardmarketProductId:null}),[grade()],a);
+  assert.equal(noId.identityVerified,false);assert.equal(noId.quality.EX,"estimated");
+  const ambiguous=targetsFor(card({cardmarketProductId:null,gradeIdentityConflict:true}),[grade({lastObservedMinByCondition:{}})],a);
+  assert.equal(ambiguous,null);
+});
+test("shared direct product between variants cannot supply model estimates; own observations remain separate",()=>{
+  const r=grade(),other=grade({nomCarte:"Treachery (V.2)"});
+  const refs=referenceIndex({generatedAt:date,watchlistCards:[r,{...r,langue:"French"},other]},date);
+  const c=card(),a=assess(c),t=targetsFor(c,refs.get(stockKey(r)),a);
+  assert.deepEqual(t.estimates,{});
+  assert.deepEqual(t.quality,{NM:"observed_only",EX:"observed_only"});
+  assert.equal(t.identityVerified,false);
+  assert.equal(r.radarGradeIdAmbiguous,undefined);
+  const unique=referenceIndex({generatedAt:date,watchlistCards:[r,{...r,langue:"French"}]},date);
+  assert.equal(targetsFor(c,unique.get(stockKey(r)),a).identityVerified,true);
 });
 test("no five-card or other quota and no impression dedup across distinct editions",()=>{
   const cards={};
@@ -49,10 +99,11 @@ test("no five-card or other quota and no impression dedup across distinct editio
   assert.match(html,/Plafond NM\/EX indisponible/);
 });
 test("one fresh published grade snapshot produces targets; stale reports do not send a stale purchase signal",()=>{
-  const c=card({name:"<script>unsafe</script>"}),report=attachPurchase({asOf:date,cards:{[key]:c},qualified:1},{generatedAt:date+"T09:00:00Z",watchlistCards:[grade()]});
+  const unsafe="<script>unsafe</script>",c=card({name:unsafe}),g=grade({nomCarte:unsafe}),report=attachPurchase({asOf:date,cards:{[stockKey(g)]:c},qualified:1},{generatedAt:date+"T09:00:00Z",watchlistCards:[g]});
   assert.ok(c.purchase.targets);
   assert.doesNotMatch(purchaseSection(report,date),/<script>/);
   assert.match(purchaseSection(report,date),/27,90/);
+  assert.match(purchaseSection(report,date),/État privilégié : <strong>NM<\/strong>/);
   assert.equal(purchaseRows({...report,error:"test"},date),null);
 });
 test("unified list preserves urgent US, persistent and single-market alerts without FX; stale daily signal is excluded",()=>{
