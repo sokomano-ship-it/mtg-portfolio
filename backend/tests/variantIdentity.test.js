@@ -25,6 +25,14 @@ test("Rukh Egg: exact versions have independent ID, Scryfall UUID and prices",()
   assert.equal(findPriceForCard(wrong,indexes).trend,39.06);
   assert.equal(findPriceForCard(wrong,buildIndexes([official[0]])),null);
 });
+test("B.F.M. halves use distinct official product IDs and exact Unglued collector numbers",()=>{
+  const a=match("B.F.M. (Big Furry Monster) (V.1)","Unglued"),b=match("B.F.M. (Big Furry Monster) (V.2)","Unglued");
+  assert.equal(a.status,"verified");assert.equal(b.status,"verified");
+  assert.equal(a.printing.collectorNumber,"28");assert.equal(b.printing.collectorNumber,"29");
+  assert.equal(a.entry.cardmarketId,11868);assert.equal(b.entry.cardmarketId,11869);
+  const indexes=buildIndexes([{idProduct:11868,trend:8.43},{idProduct:11869,trend:9.4}]);
+  assert.equal(findPriceForCard(card("B.F.M. (Big Furry Monster) (V.2)","Unglued",{cardmarketId:11868}),indexes).trend,9.4);
+});
 test("Antiquities version numbering follows established checklist, not collector alphabet",()=>{
   for(const [n,ids,collectors] of [
     ["Mishra's Factory",[6937,6938,6939,6940],["80c","80a","80b","80d"]],
@@ -34,14 +42,14 @@ test("Antiquities version numbering follows established checklist, not collector
     assert.equal(m.entry.cardmarketId,ids[i]);assert.equal(m.printing.collectorNumber,collectors[i]);
   }
 });
-test("all 513 validated identities are unique per named group; Stone-Throwing Devils are deliberately unresolved",()=>{
+test("all 515 validated identities are unique per named group; Stone-Throwing Devils are deliberately unresolved",()=>{
   const ids=new Set();
   for(const [key,e] of Object.entries(registry.entries)){
     if(!e.cardmarketId)continue;
     assert.ok(!ids.has(e.cardmarketId),"duplicate "+key);ids.add(e.cardmarketId);
     assert.equal(e.collectorNumber,e.printings.en.collectorNumber);
   }
-  assert.equal(ids.size,513);
+  assert.equal(ids.size,515);
   for(const v of [1,2]){
     const s=card("Stone-Throwing Devils (V."+v+")",undefined,{cardmarketId:6794});
     assert.equal(inspectVariant(s).status,"unverified");

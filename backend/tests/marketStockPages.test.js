@@ -110,7 +110,7 @@ test("stock-only card and zero baseline are supported, never invent missing obse
   assert.match(p.element("chartBox").innerHTML,/0 exemplaires/);
 });
 
-test("price queue stays independent, all prices including <=5 and original three slots",async()=>{
+test("price queue stays independent, all prices including <=5 and five slots",async()=>{
   const low={...whale,nomCarte:"Low reobserved",cardmarketId:999,trendPrice:2};
   const cheap={...whale,nomCarte:"Cheap new",cardmarketId:998,trendPrice:0.5};
   const manual={...whale,nomCarte:"No trend",cardmarketId:null,trendPrice:0};
@@ -118,10 +118,10 @@ test("price queue stays independent, all prices including <=5 and original three
   await p.run("loadPortfolio()");
   await p.run("loadData()");
   p.run("loadRandomCards()");
-  assert.equal(p.run("randomCards.length"),3);
+  assert.equal(p.run("randomCards.length"),5);
   assert.equal(p.run("randomCards[0].nomCarte"),"Cheap new");
   assert.equal(p.run("randomCards[1].nomCarte"),"No trend");
-  // Only low-price observed cards left; all three can be suggested.
+  // Only the low-price observed card remains eligible.
   p.run("allSelectableCards=allSelectableCards.filter(c=>c.nomCarte==='Low reobserved');loadRandomCards()");
   assert.equal(p.run("randomCards[0].nomCarte"),"Low reobserved");
   assert.equal(p.run("randomCards.length"),1);

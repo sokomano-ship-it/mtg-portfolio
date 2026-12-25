@@ -11,14 +11,14 @@ const card=i=>({nomCarte:"Card "+i,edition:"Fifth Edition",langue:"French",cardm
 const defaultSource="Forfait initialisation 0.02 EUR";
 const row=(c,i,more={})=>({...c,id:"row-"+c.nomCarte+"-"+i,observationDate:"2026-01-01",condition:grades[i%6],observedMinPrice:1,...more});
 function page(cards,observations,options={}) {
-  const elements=new Map(),posts=[],gets=[];
+  const elements=new Map(),posts=[],gets=[],storage=options.storage||new Map();
   const element=id=>{
     if(!elements.has(id))elements.set(id,{value:"",innerHTML:"",textContent:"",style:{},appendChild(){},focus(){}});
     return elements.get(id);
   };
   const ctx=vm.createContext({console:{log(){}},URL,Intl,Date,Map,Set,document:{
     getElementById:element,createElement:()=>({}),createDocumentFragment:()=>({appendChild(){}})},
-    localStorage:{getItem:()=>null,setItem(){}},confirm:()=>true,
+    localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},confirm:options.confirm||(()=>true),
     fetch:async(url,opts={})=>{
       let data;
       if(String(url).endsWith("cards.json"))data={cards};
@@ -48,26 +48,26 @@ test("3427 cards / 17094 observations: index builds once and quick selection sta
   p.run("loadRandomCards()");
   const ms=performance.now()-start;
   assert.equal(p.run("randomCards[0].nomCarte"),"Card 3426");
-  assert.equal(p.run("randomCards[2].nomCarte"),"Card 3424");
+  assert.equal(p.run("randomCards[4].nomCarte"),"Card 3422");
   assert.equal(p.run("observationCountForCard(allSelectableCards.find(c=>c.nomCarte==='Card 0'))"),1);
   assert.ok(p.run("calls")<cards.length*3);
   assert.equal(p.element("statCardsWithoutObservations").textContent,"578");
   console.log("Indexed selection:",ms.toFixed(1),"ms,",p.run("calls"),"key calculations; old full scans would require",cards.length*observations.length);
 });
-test("batch save writes all three cards in one request, updates coverage without reload; no duplicate replay",async()=>{
-  const cards=[card(0),card(1),card(2)];
+test("batch save writes all five cards in one request, updates coverage without reload; no duplicate replay",async()=>{
+  const cards=Array.from({length:5},(_,i)=>card(i));
   const p=page(cards,[]);
   await p.run("loadPortfolio()");
   await p.run("loadData()");
   p.run("loadRandomCards()");
   const before=p.gets.length;
-  for(let i=0;i<3;i++)for(const g of grades)p.element("random-"+i+"-"+g).value="2";
+  for(let i=0;i<5;i++)for(const g of grades)p.element("random-"+i+"-"+g).value="2";
   await p.run("saveAllRandomObservations()");
   assert.equal(p.posts.length,1);
   assert.equal(p.posts[0].type,"addConditionObservationBatch");
-  assert.equal(p.posts[0].cards.length,3);
+  assert.equal(p.posts[0].cards.length,5);
   assert.equal(p.gets.length,before);
-  assert.equal(p.run("observations.length"),18);
+  assert.equal(p.run("observations.length"),30);
   assert.equal(p.element("statCardsWithoutObservations").textContent,"0");
   assert.equal(p.element("random-0-NM").value,"");
   p.element("random-0-NM").value="2";
@@ -155,6 +155,41 @@ test("when every card has an inexpensive own Trend and cheap recorded prices, no
   assert.equal(p.run("randomCards.length"),0);
   assert.match(p.element("log").textContent,/Aucune carte prioritaire/);
   assert.equal(p.posts.length,0);
+});
+test("sustained anomalies cannot be proposed until 14 days since the last price observation",async()=>{
+  const past=days=>new Date(Date.now()-days*86400000).toISOString().slice(0,10);
+  const c=[0,1,2,3].map(i=>({...card(i),trendPrice:100,avg30:10,avg1:100,avg7:100}));
+  const p=page(c,[row(c[0],5,{observationDate:past(1)}),row(c[1],5,{observationDate:past(13)}),
+    row(c[2],5,{observationDate:past(14)})]);
+  await p.run("loadPortfolio()");await p.run("loadData()");p.run("loadRandomCards()");
+  assert.deepEqual(JSON.parse(p.run("JSON.stringify(randomCards.map(c=>c.nomCarte))")),[c[3].nomCarte,c[2].nomCarte]);
+});
+test("next five skips current printing/language identities for the day, across reload; never auto-wraps",async()=>{
+  const cards=Array.from({length:12},(_,i)=>card(i)),storage=new Map();
+  const result=p=>JSON.parse(p.run("JSON.stringify(randomCards.map(c=>c.nomCarte))"));
+  const p=page(cards,[],{storage});
+  await p.run("loadPortfolio()");await p.run("loadData()");p.run("loadRandomCards()");
+  const first=result(p);assert.equal(first.length,5);
+  p.run("loadRandomCards(true)");const second=result(p);assert.equal(second.length,5);
+  assert.equal(first.filter(c=>second.includes(c)).length,0);
+  const reloaded=page(cards,[],{storage});
+  await reloaded.run("loadPortfolio()");await reloaded.run("loadData()");reloaded.run("loadRandomCards()");
+  assert.deepEqual(result(reloaded),second);
+  reloaded.run("loadRandomCards(true)");assert.equal(result(reloaded).length,2);
+  reloaded.run("loadRandomCards(true)");assert.deepEqual(result(reloaded),[]);
+  assert.equal(reloaded.posts.length,0);
+  // Simulate yesterday's saved rotation then reopen.
+  reloaded.run('quickRotation.day="2020-01-01";localStorage.setItem(QUICK_PRICE_ROTATION_KEY,JSON.stringify({day:"2020-01-01",skipped:["anything"]}));loadRandomCards()');
+  assert.deepEqual(result(reloaded),first);
+});
+test("next five preserves unsaved input when the user cancels",async()=>{
+  const p=page(Array.from({length:10},(_,i)=>card(i)),[],{confirm:()=>false});
+  await p.run("loadPortfolio()");await p.run("loadData()");p.run("loadRandomCards()");
+  const first=p.run("randomCards[0].nomCarte");p.element("random-0-NM").value="5";
+  p.run("loadRandomCards(true)");
+  assert.equal(p.run("randomCards[0].nomCarte"),first);
+  assert.equal(p.element("random-0-NM").value,"5");
+  assert.equal(p.run("quickRotation.skipped.size"),0);
 });
 function apiFixture(){
   const source=fs.readFileSync(path.join(__dirname,"../../api/market-data.js"),"utf8");

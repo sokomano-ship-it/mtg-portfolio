@@ -70,8 +70,15 @@
     "fourth edition black border","chronicles japanese","renaissance french","renaissance german",
     "renaissance italian"
   ]);
+  // User-maintained exception, scoped to relative valuation only.
+  // Other editions (e.g. original Legends), administration and price engine remain intact.
+  function manualBulkExcluded(c){
+    return baseName(c.nomCarte)==="pradesh gypsies" &&
+      ["renaissance","renaissance french","renaissance german","fourth edition"].includes(editionKey(c.edition));
+  }
   function excluded(c,includeItalian) {
-    return !PERIOD_EDITIONS.has(editionKey(c.edition)) || POWER.has(baseName(c.nomCarte)) ||
+    const edition=editionKey(c.edition);
+    return !PERIOD_EDITIONS.has(edition) || POWER.has(baseName(c.nomCarte)) || manualBulkExcluded(c) ||
       (!includeItalian&&isItalian(c));
   }
   function isOwned(c) { return c.owned===true||Number(c.quantityOwned)>0; }
@@ -206,7 +213,7 @@
     const sharedIds=new Set([...directById].filter(([,a])=>new Set(a.map(stockKey)).size>1).map(([id])=>id));
     const obs=groupBy((input.observations||[]).filter(o=>o.nomCarte&&o.edition),stockKey);
     const rows=[], skipped={excluded:0,outsideUniverse:0,stale:0,missingPrice:0,conflict:0,weakExcluded:0},diagnostics=new Map();
-    const record=(key,c,reason)=>diagnostics.set(key,{key,name:c.nomCarte,edition:c.edition,editionKey:editionKey(c.edition),reason});
+    const record=(key,c,reason)=>{if(!manualBulkExcluded(c))diagnostics.set(key,{key,name:c.nomCarte,edition:c.edition,editionKey:editionKey(c.edition),reason});};
     const reject=(key,c,reason)=>{skipped[reason]++;record(key,c,reason);};
     for(const [key,stockHistory] of stocks){
       const valid=stockHistory.filter(s=>age(s.observationDate,today)>=0).sort((a,b)=>b.observationDate.localeCompare(a.observationDate));
@@ -569,17 +576,76 @@
         canPrefill:status!=="ambiguous"&&(!!version||variants.length===1)};
     });
   }
+  // Discovery screening only: neither an official NM estimate nor a quote.
+  // One latest real manual NM/EX observation per exact printing/language/grade.
+  function discoveryGradeEvidence(input,today){
+    const latest=new Map();
+    for(const o of input.observations||[]){
+      const grade=String(o.condition||"").toUpperCase(), price=positive(o.observedMinPrice);
+      if(!["NM","EX"].includes(grade)||norm(o.source)!=="cardmarket"||
+        !o.nomCarte||!o.edition||!o.langue||!price||!recent(o.observationDate,today,180))continue;
+      const key=JSON.stringify([priceKey(o),grade]),date=dateOnly(o.observationDate),prev=latest.get(key);
+      if(!prev||date>prev.date||date===prev.date&&price<prev.price)latest.set(key,{o,price,date,grade});
+    }
+    const universe=trackedUniverse(input).filter(c=>!excluded(c,true)&&c.priceMode!=="manual"&&directTrend(c));
+    const productKeys=groupBy(universe,c=>String(c.cardmarketId));
+    const good=groupBy(universe.filter(c=>new Set(productKeys.get(String(c.cardmarketId)).map(stockKey)).size===1),priceKey);
+    const cohorts=new Map();
+    for(const {o,price,grade} of latest.values()){
+      if(grade!=="NM"||!good.has(priceKey(o))||new Set(good.get(priceKey(o)).map(c=>String(c.cardmarketId))).size!==1)continue;
+      const trend=positive(o.marketSnapshot?.trendPrice);
+      if(trend===null)continue; // a compact observation or proxy is not a usable ratio
+      const key=JSON.stringify([editionKey(o.edition),langKey(o.langue)]);
+      if(!cohorts.has(key))cohorts.set(key,[]);
+      cohorts.get(key).push({trend,ratio:price/trend});
+    }
+    return {latest,cohorts};
+  }
+  function percentile(values,p){
+    if(!values.length)return null;
+    const sorted=[...values].sort((a,b)=>a-b),i=(sorted.length-1)*p,lo=Math.floor(i),hi=Math.ceil(i);
+    return sorted[lo]+(sorted[hi]-sorted[lo])*(i-lo);
+  }
+  function discoveryNMCheck(c,evidence,today,threshold){
+    const exact=c.canPrefill&&c.status!=="ambiguous";
+    if(!exact)return null;
+    const k=priceKey({nomCarte:c.trackName,edition:c.edition,langue:c.language});
+    // A prior observation on this exact printing/language can itself reach the
+    // threshold (including a manual special card), independently of the Trend.
+    const manual=["NM","EX"].map(g=>evidence.latest.get(JSON.stringify([k,g]))).find(r=>r&&r.price>=threshold);
+    if(manual)return {kind:"observed",grade:manual.grade,price:manual.price,date:manual.date};
+    // Do not infer this edition's NM from Revised / Italian proxies or a Scryfall
+    // ungraded quote. The catalogue's raw price and crossing remain untouched.
+    const trend=positive(c.price);
+    if(c.priceType!=="indicative"||c.priceSource!=="Cardmarket Trend"||
+      !recent(c.priceDate,today,14)||!trend||trend<threshold*.4||trend>=threshold)return null;
+    const group=evidence.cohorts.get(JSON.stringify([editionKey(c.edition),langKey(c.language)]))||[];
+    const peers=group.filter(r=>r.trend>=trend/2&&r.trend<=trend*2).map(r=>r.ratio);
+    if(peers.length>=10){
+      const midpoint=trend*median(peers),high=trend*percentile(peers,.75);
+      if(high>=threshold)return {kind:"cohort",grade:"NM",midpoint,high,count:peers.length,strong:midpoint>=threshold};
+    }
+    // A separate verification list for near-threshold quotes, even where no
+    // sufficiently comparable real NM observations exist. No fabricated NM.
+    return trend>=threshold*.6?{kind:"near",grade:"NM"}:null;
+  }
   function discoveries(input,threshold=5) {
     const rows=catalogueIndex(input),today=input.today||parisToday();
     const unfollowed=rows.filter(c=>c.status!=="followed");
     const above=unfollowed.filter(c=>positive(c.price)>=threshold&&recent(c.priceDate,today,14))
       .sort((a,b)=>(a.priceType==="proxy")-(b.priceType==="proxy")||Boolean(b.crossedAt)-Boolean(a.crossedAt)||b.price-a.price||a.nomCarte.localeCompare(b.nomCarte));
-    return {above,missing:unfollowed.filter(c=>!positive(c.price)||!recent(c.priceDate,today,14)||c.priceType==="proxy"&&c.price<threshold),
+    const aboveKeys=new Set(above.map(c=>c.key)),evidence=discoveryGradeEvidence(input,today);
+    const extra=unfollowed.filter(c=>!aboveKeys.has(c.key)).map(c=>({...c,nmCheck:discoveryNMCheck(c,evidence,today,threshold)})).filter(c=>c.nmCheck);
+    const order=c=>c.nmCheck.kind==="observed"?0:c.nmCheck.strong?1:2;
+    const nm=extra.filter(c=>c.nmCheck.kind!=="near").sort((a,b)=>order(a)-order(b)||
+      (b.nmCheck.price??b.nmCheck.high)-(a.nmCheck.price??a.nmCheck.high)||a.nomCarte.localeCompare(b.nomCarte));
+    const near=extra.filter(c=>c.nmCheck.kind==="near").sort((a,b)=>b.price-a.price||a.nomCarte.localeCompare(b.nomCarte));
+    return {above,nm,near,missing:unfollowed.filter(c=>!positive(c.price)||!recent(c.priceDate,today,14)||c.priceType==="proxy"&&c.price<threshold),
       covered:rows.length,unfollowed:unfollowed.length};
   }
   function comparePrintings(input,query,grade="NM",options={}) {
     if(!["NM","EX"].includes(grade))throw Error("Grade non reconnu");
-    const today=options.today||parisToday(), name=baseName(query);
+    const today=options.today||input.today||parisToday(), name=baseName(query);
     if(!name)return [];
     const universe=trackedUniverse(input).filter(c=>!excluded(c,true));
     const directById=groupBy(universe.filter(c=>directTrend(c)),c=>String(c.cardmarketId));
@@ -651,6 +717,29 @@
         owned:cards.some(isOwned),stocks,cards,variant:!!v});
     }
     return entries.sort((a,b)=>a.name.localeCompare(b.name,"fr")||a.edition.localeCompare(b.edition,"fr"));
+  }
+  // One latest pair per exact impression, regardless of languages. This is
+  // a descriptive census of the repeated readings, not a random market sample.
+  function stockMovementOverview(entries, minDays=10, maxDays=21) {
+    const pairs=[];let repeated=0,invalid=0;
+    for(const entry of entries){
+      if(entry.stocks.length<2)continue;
+      repeated++;
+      const [from,to]=entry.stocks.slice(-2);
+      const days=age(from.date,to.date);
+      if(!Number.isFinite(days)||days<=0||from.conflict||to.conflict||
+        !Number.isSafeInteger(from.stock)||!Number.isSafeInteger(to.stock)||from.stock<0||to.stock<0){invalid++;continue;}
+      if(days<minDays||days>maxDays)continue;
+      const absolute=to.stock-from.stock;
+      pairs.push({key:entry.key,name:entry.name,edition:entry.edition,from,to,days,absolute,
+        pct:from.stock>0?absolute/from.stock*100:null});
+    }
+    const percentages=pairs.filter(p=>p.pct!==null),down=pairs.filter(p=>p.absolute<0).length,
+      up=pairs.filter(p=>p.absolute>0).length;
+    const drops=percentages.filter(p=>p.absolute<0).sort((a,b)=>a.pct-b.pct||a.absolute-b.absolute||a.name.localeCompare(b.name));
+    return {repeated,invalid,pairs:pairs.length,percentages:percentages.length,down,up,flat:pairs.length-down-up,
+      medianPct:median(percentages.map(p=>p.pct)),down5:drops.filter(p=>-p.absolute*20>=p.from.stock).length,
+      down10:drops.filter(p=>-p.absolute*10>=p.from.stock).length,drops};
   }
   function evolutionIndex(input, mode="NMEstimated", today=parisToday(), entries=evolutionCatalogue(input,today)) {
     if(!EVOLUTION_MODES.has(mode))throw Error("Source historique inconnue.");
@@ -768,5 +857,5 @@
   }
 
   return {stockKey,editionKey,langKey,baseName,excluded,languageHint,parisToday,prepare,fit,fitAdjusted,analyze,peerCompare,ageConfidence,MIN_SAMPLE,
-    withReprints,catalogueEligible,rejectSharedVariantPrices,catalogueFallback,catalogueRows,catalogueIndex,discoveries,comparePrintings,evolutionKey,evolutionCatalogue,evolutionIndex,analyzeEvolution};
+    withReprints,catalogueEligible,rejectSharedVariantPrices,catalogueFallback,catalogueRows,catalogueIndex,discoveries,comparePrintings,evolutionKey,evolutionCatalogue,stockMovementOverview,evolutionIndex,analyzeEvolution};
 });

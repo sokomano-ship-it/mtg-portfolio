@@ -331,3 +331,73 @@ test("shared Cardmarket product IDs within an edition cannot supply variant-spec
   assert.equal(result.missing.length,2);
   assert.ok(result.missing.every(r=>r.price===null&&r.crossedAt===null));
 });
+
+test("Pradesh Gypsies is excluded only for Renaissance and Fourth Edition across relative views",()=>{
+  const name="Pradesh Gypsies",editions=["Renaissance","Fourth Edition","Legends"],watchlist=editions.map((e,i)=>direct(name,i+1,10,e));
+  const stocks=editions.map(e=>stock(name,e)),checklist={generatedAt:date,editions:editions.map((e,i)=>({name:e,cards:[{name,collectorNumber:String(i+1),scryfallId:"id"+i,indicativePriceEur:10}]}))};
+  const input={watchlist,stocks,checklist,generatedAt:date,today};
+  assert.deepEqual(M.prepare(input,{today,mode:"trend"}).rows.map(r=>r.edition),["Legends"]);
+  assert.deepEqual(M.prepare(input,{today,mode:"trend"}).diagnostics.map(r=>r.edition),["Legends"]);
+  assert.deepEqual(M.catalogueIndex(input).map(r=>r.edition),["Legends"]);
+  assert.deepEqual(M.comparePrintings(input,name,"NM",{today,adjustedPoints:[]}).map(r=>r.edition),["Legends"]);
+  assert.deepEqual(M.evolutionCatalogue(input,today).map(r=>r.edition),["Legends"]);
+});
+test("B.F.M. is discovered and tracked as two separately named halves",()=>{
+  const name="B.F.M. (Big Furry Monster)",variantMap=require("../../frontend/data/relative-variant-map.json");
+  const checklist={generatedAt:date,editions:[{name:"Unglued",cards:["28","29"].map((n,i)=>({name,collectorNumber:n,scryfallId:n,key:n,indicativePriceEur:8+i}))}]};
+  const input={checklist,variantMap,watchlist:[],generatedAt:date,today};
+  assert.deepEqual(M.discoveries(input).above.map(r=>r.trackName),[name+" (V.2)",name+" (V.1)"]);
+  assert.ok(M.discoveries(input).above.every(r=>r.canPrefill));
+  input.watchlist=[direct(name+" (V.1)",11868,8,"Unglued")];
+  assert.deepEqual(M.discoveries(input).above.map(r=>r.trackName),[name+" (V.2)"]);
+});
+
+test("discovery finds potential NM above five despite below-threshold Trend using exact cohort only",()=>{
+  const peer=(i,e="Revised",l="English")=>direct("Peer "+i,100+i,3,e,l);
+  const watchlist=Array.from({length:10},(_,i)=>peer(i));
+  const observations=watchlist.map(c=>({...c,condition:"NM",observedMinPrice:6,observationDate:date,source:"Cardmarket",marketSnapshot:{trendPrice:3}}));
+  // Duplicate readings, cheaper default, and wrong-language / proxy samples
+  // cannot inflate the number of comparable observations.
+  observations.push({...observations[0],source:"Forfait initialisation 0.02 EUR",observedMinPrice:.02});
+  observations.push({...observations[0],observationDate:"2026-12-09",observedMinPrice:100});
+  const proxyPeer={...peer(20),edition:"Foreign White Bordered",langue:"French",usesExternalReference:true};
+  watchlist.push(proxyPeer);
+  observations.push({...proxyPeer,condition:"NM",observedMinPrice:100,observationDate:date,source:"Cardmarket",marketSnapshot:{trendPrice:3}});
+  const r=(name,edition,price,priceType="indicative",language="English",extra={})=>({key:edition+"|"+name,nomCarte:name,edition,collectorNumber:"1",price,priceType,language,priceDate:date,priceSource:"Cardmarket Trend",...extra});
+  const rows=[r("Test NM","Revised",3),r("Wrong language","Revised",3,"indicative","French"),
+    r("Wrong edition","Fourth Edition",3),r("Proxy unknown","Foreign White Bordered",3,"proxy","French"),
+    r("Observed own NM","Fourth Edition",2),r("Already threshold","Revised",5),
+    r("Bulk","Revised",.4),r("Peer 1","Revised",3)];
+  observations.push({nomCarte:"Observed own NM",edition:"Fourth Edition",langue:"English",source:"Cardmarket",condition:"NM",observationDate:date,observedMinPrice:9});
+  const input={watchlist,observations,catalogue:{generatedAt:date,rows},generatedAt:date,today};
+  const d=M.discoveries(input);
+  assert.deepEqual(d.above.map(c=>c.nomCarte),["Already threshold"]);
+  assert.deepEqual(d.nm.map(c=>c.nomCarte),["Observed own NM","Test NM"]);
+  assert.deepEqual(d.nm[0].nmCheck,{kind:"observed",grade:"NM",price:9,date});
+  assert.deepEqual(d.nm[1].nmCheck,{kind:"cohort",grade:"NM",midpoint:6,high:6,count:10,strong:true});
+  assert.equal(d.nm[1].price,3); // Never replace original raw quote.
+  assert.deepEqual(d.near.map(c=>c.nomCarte).sort(),["Wrong edition","Wrong language"]);
+  assert.ok(d.near.every(c=>c.nmCheck.kind==="near"&&!Object.hasOwn(c.nmCheck,"price")));
+  assert.ok(!d.nm.concat(d.near).some(c=>["Bulk","Peer 1","Proxy unknown"].includes(c.nomCarte)));
+  // Nine actual comparable printings is insufficient: do not make a grade estimate.
+  input.observations=input.observations.filter(o=>o.nomCarte!=="Peer 9");
+  assert.equal(M.discoveries(input).nm.length,1);
+  assert.ok(M.discoveries(input).near.some(c=>c.nomCarte==="Test NM"));
+});
+
+test("75th percentile is only a possible NM scenario and shared/ambiguous product cannot supply one",()=>{
+  const peers=Array.from({length:10},(_,i)=>direct("Comparable "+i,150+i,3,"Revised","English"));
+  const observations=peers.map((c,i)=>({...c,condition:"NM",observedMinPrice:i<7?3:9,observationDate:date,source:"Cardmarket",marketSnapshot:{trendPrice:3}}));
+  const row={key:"target",nomCarte:"Possible",edition:"Revised",language:"English",collectorNumber:"1",price:3,priceType:"indicative",priceSource:"Cardmarket Trend",priceDate:date};
+  const input={watchlist:peers,observations,catalogue:{generatedAt:date,rows:[row]},generatedAt:date,today};
+  let r=M.discoveries(input).nm[0];
+  assert.equal(r.nmCheck.midpoint,3);assert.equal(r.nmCheck.high,7.5);assert.equal(r.nmCheck.strong,false);
+  // Reusing the product of a different exact printing removes that observation
+  // from the cohort, so only 9 remain: no speculative grade price.
+  input.watchlist=[...peers,{...peers[0],nomCarte:"Another printing",edition:"Unlimited",referenceName:"Another printing",referenceEdition:"Unlimited"}];
+  assert.equal(M.discoveries(input).nm.length,0);
+  assert.equal(M.discoveries(input).near.length,1);
+  input.watchlist=peers;
+  input.catalogue.rows=[row,{...row,key:"target2",collectorNumber:"2"}];
+  assert.equal(M.discoveries(input).nm.length,0); // variants not mapped
+});

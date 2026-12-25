@@ -88,6 +88,15 @@
   </section>
   <section class="rv-panel rv-evolution" id="rv-evolution">
     <div class="rv-section-head"><div><h2>Évolution historique du prix et du stock d’une même impression</h2><p>Comparer une carte, son édition et sa variante exactes au fil du temps. Indépendant des filtres et de la courbe statistique ci-dessus.</p></div></div>
+    <div class="rv-evo-overview">
+      <h3>Bilan des nouvelles mesures de stock</h3>
+      <label>Intervalle entre les deux derniers relevés <select id="rv-stock-movement-window"><option value="near" selected>10 à 21 jours (environ 15 j)</option><option value="all">Tous les intervalles</option></select></label>
+      <p class="rv-result-note" id="rv-stock-movement-note">Charge les données pour calculer le bilan.</p>
+      <details><summary>Voir les baisses les plus fortes</summary>
+      <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte / impression</th><th>Deux derniers relevés</th><th>Stock (ex.)</th><th>Variation (ex.)</th><th>Variation (%)</th></tr></thead><tbody id="rv-stock-movement-table"><tr><td colspan="5">Aucune donnée chargée.</td></tr></tbody></table></div>
+      </details>
+      <p class="rv-interpretation">Les baisses les plus fortes sont affichées (20 maximum). Les baisses de 5 % et de 10 % sont des seuils descriptifs, non des tests statistiques. Une variation du stock disponible n’est pas un volume de ventes ; les cartes relevées plusieurs fois ont été sélectionnées, elles ne constituent pas un échantillon aléatoire du marché.</p>
+    </div>
     <form id="rv-evo-form" class="rv-tools">
       <label>Rechercher une carte <input id="rv-evo-search" type="search" placeholder="Ex. Gaea's Cradle" autocomplete="off"></label>
       <label class="rv-evo-print">Impression <select id="rv-evo-print" required><option value="">Charge les données</option></select></label>
@@ -134,13 +143,13 @@
     <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Édition / carte</th><th>Prix (€)</th><th>Stock total</th><th>Écart global</th><th>Écart même carte</th><th>Qualité / suivi</th></tr></thead><tbody id="rv-print-table"><tr><td colspan="6">Aucune recherche.</td></tr></tbody></table></div>
   </section>
   <section class="rv-panel">
-    <div class="rv-section-head"><div><h2>Nouvelles cartes à suivre (5 € et plus)</h2><p id="rv-discovery-note" role="status">Charge les données pour détecter les cartes non suivies.</p></div></div>
+    <div class="rv-section-head"><div><h2>Nouvelles cartes à suivre (5 € et plus, y compris NM potentiel)</h2><p id="rv-discovery-note" role="status">Charge les données pour détecter les cartes non suivies.</p></div></div>
     <div class="rv-tools">
-      <label>Liste <select id="rv-discovery-mode"><option value="above">Toutes au seuil</option><option value="crossed">Franchissements constatés</option><option value="proxy">Références indirectes à vérifier</option><option value="missing">Prix manquants / proxy sous le seuil</option></select></label>
+      <label>Liste <select id="rv-discovery-mode"><option value="above">Au seuil ou NM potentiel</option><option value="nm">NM / EX à vérifier (indice ≥ 5 €)</option><option value="near">Trend 3 à 5 € · autres à vérifier</option><option value="crossed">Franchissements constatés</option><option value="proxy">Références indirectes à vérifier</option><option value="missing">Prix manquants / proxy sous le seuil</option></select></label>
       <label>Édition <select id="rv-discovery-edition"><option value="*">Toutes éditions</option></select></label>
       <label>Recherche <input id="rv-discovery-search" type="search" placeholder="Carte"></label>
     </div>
-    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte / impression</th><th>Prix indicatif</th><th>Source</th><th>État du seuil</th><th>Suivi</th></tr></thead><tbody id="rv-discovery-table"><tr><td colspan="5">Aucune donnée chargée.</td></tr></tbody></table></div>
+    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Carte / impression</th><th>Prix indicatif / indice NM</th><th>Source</th><th>État du seuil</th><th>Suivi</th></tr></thead><tbody id="rv-discovery-table"><tr><td colspan="5">Aucune donnée chargée.</td></tr></tbody></table></div>
     <div class="rv-pager"><button type="button" id="rv-discovery-prev">Précédent</button><span id="rv-discovery-page">—</span><button type="button" id="rv-discovery-next">Suivant</button></div>
   </section>
   <details class="rv-panel rv-method"><summary>Méthode et limites</summary>
@@ -156,11 +165,12 @@
       <li>L'écart mesure un positionnement par rapport à une référence descriptive, pas une valeur intrinsèque ni une prévision. Le stock médian est un signal distinct : comparaison intra-édition/langue en priorité, ou globale à prix normalisé lorsque la comparaison locale manque (mode ajusté), ou globale brute (mode brut). Les filtres d’affichage édition, prix, recherche et collection n’altèrent pas la courbe ; le filtre de qualité source, la langue, l’âge maximal et le mode de prix déterminent en revanche l’échantillon.</li>
       <li>Réimpressions : en mode global ajusté, le rapport prix/référence est comparé à la médiane des rapports des autres éditions de la même carte, une contribution par édition, sans inclure la carte elle-même. Les relevés de stock doivent être séparés de 90 jours maximum et les prix de 30 jours maximum. Un écart négatif indique une version relativement moins chère après ajustement ; ce n'est pas une estimation de demande ou une prévision de prix. Le signal est distinct du signal global.</li>
       <li>Découverte : prix publics indicatifs non-foil, sans grade : Trend Cardmarket si le produit a une identité propre vérifiée, sinon EUR Scryfall ; les éditions sans prix propre utilisent uniquement une référence marquée « proxy » pour proposer une vérification. Elles ne sont pas déclarées avoir franchi le seuil. Un franchissement constaté nécessite un relevé antérieur inférieur à 5 € et un nouveau relevé à 5 € ou plus de même source et impression. Les variantes sont associées aux versions Cardmarket V.x à partir des correspondances vérifiées, jamais en supposant que la lettre Scryfall représente l’ordre des versions. Une carte déjà suivie ou possédée reste dans le suivi, même sous 5 €. Aucun ajout ou retrait automatique.</li>
+      <li>Découverte NM/EX : en complément du prix indicatif, une observation manuelle Cardmarket NM/EX propre à une impression et à sa langue atteint la barre à partir de 5 € (180 jours maximum). Pour les Trends propres entre 2 et 5 €, un indice NM exploratoire est calculé à partir des ratios prix NM réellement observés / Trend saisi à la même date, sur au moins 10 autres impressions de la même édition et langue dont le Trend est compris entre la moitié et le double. La médiane et le 75e percentile descriptifs donnent deux scénarios, non des prix NM garantis. Un scénario ≥ 5 € justifie une vérification manuelle ; les autres Trends de 3 à 5 € sont accessibles séparément, sans estimation inventée. Les prix proxy, les forfaits à 0,02 € et les variantes ambiguës ne servent pas à extrapoler le NM. Les franchissements réels restent ceux du prix indicatif historique.</li>
       <li>Les bornes de prix d’affichage sont vides par défaut : les prix supérieurs à 500 € et inférieurs à 5 € ne sont plus masqués. Échantillon limité aux relevés saisis, généralement pour des cartes de plus de 5 €. Les volumes vendus, la demande et les tirages fiables ne sont pas disponibles dans les données du projet ; aucun score de demande ni prime de rareté arbitraire n'est appliqué. Une faible disponibilité ne démontre ni une sous-cotation ni une forte demande.</li>
     </ul>
   </details>
 </main>
-<script src="relative-valuation-model.js?v=7"></script>
-<script src="relative-valuation.js?v=7"></script>
+<script src="relative-valuation-model.js?v=9"></script>
+<script src="relative-valuation.js?v=9"></script>
 </body>
 </html>

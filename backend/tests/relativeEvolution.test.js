@@ -66,3 +66,18 @@ test("owned and tracked archive rows handled; no untracked/excluded or conflicti
     estimatedHistory:[estimate(cradle,date,1000,800)],trackedHistory:[{...tracked,date,estimatedByCondition:{NM:10}}]};
   assert.equal(M.evolutionCatalogue(input,today).length,3);assert.equal(lookup(input,cradle).dates[0].price,null);assert.equal(lookup(input,tracked).dates[0].price,10);
 });
+
+test("stock-only overview counts latest exact pairs and separates intervals, zero and conflicts",()=>{
+  const cards=[0,1,2,3,4,5,6].map(i=>card("Card "+i,"Legends","English",100+i));
+  const first="2026-11-25",last="2026-12-10";
+  const values=[[100,95],[100,90],[20,25],[30,30],[0,2],[100,80],[40,20]];
+  const stocks=cards.flatMap((c,i)=>[stock(c,i===5?"2026-10-10":first,values[i][0]),stock(c,last,values[i][1])]);
+  stocks.push(stock(cards[6],last,21)); // conflicting latest reading
+  stocks.push(stock(cards[0],"2026-11-01",180)); // old reading not compared
+  const entries=M.evolutionCatalogue({watchlist:cards,stocks},today);
+  const o=M.stockMovementOverview(entries);
+  assert.deepEqual([o.repeated,o.invalid,o.pairs,o.percentages,o.down,o.up,o.flat,o.down5,o.down10],[7,1,5,4,2,2,1,2,1]);
+  assert.equal(o.medianPct,-2.5);
+  assert.deepEqual(o.drops.map(d=>d.name),["Card 1","Card 0"]);
+  assert.equal(M.stockMovementOverview(entries,1,Infinity).pairs,6);
+});

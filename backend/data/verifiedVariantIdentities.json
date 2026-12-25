@@ -1,5 +1,5 @@
 {
-  "source": "Existing relative-variant-map.json collector mappings, exact Scryfall API printing, official Cardmarket product catalogue & Price Guide; existing explicit Revised-land IDs preserved against Scryfall conflicts.",
+  "source": "Existing relative-variant-map.json collector mappings, exact Scryfall API printing, official Cardmarket product catalogue & Price Guide; existing explicit Revised-land IDs preserved against Scryfall conflicts. B.F.M. halves: current project exact catalogue IDs and distinct Cardmarket V.1/V.2 product pages.",
   "catalogueDate": "2026-12-14T19:16:15+0100",
   "priceGuideDate": "2026-12-12T02:44:28+0100",
   "scope": [
@@ -12660,6 +12660,40 @@
           "priceUsd": "620.23",
           "priceEur": "460.73",
           "uri": "https://scryfall.com/card/atq/80d/mishras-factory?utm_source=api"
+        }
+      }
+    },
+    "Unglued|B.F.M. (Big Furry Monster)|V.1": {
+      "collectorNumber": "28",
+      "cardmarketId": 11868,
+      "printings": {
+        "en": {
+          "id": "a9f9c279-e382-4feb-9575-196e7cf5d7dc",
+          "name": "B.F.M. (Big Furry Monster)",
+          "set": "ugl",
+          "lang": "en",
+          "collectorNumber": "28",
+          "imageUrl": "https://cards.scryfall.io/normal/front/a/9/a9f9c279-e382-4feb-9575-196e7cf5d7dc.jpg?1783946432",
+          "priceUsd": null,
+          "priceEur": null,
+          "uri": "https://scryfall.com/card/ugl/28/bfm-big-furry-monster"
+        }
+      }
+    },
+    "Unglued|B.F.M. (Big Furry Monster)|V.2": {
+      "collectorNumber": "29",
+      "cardmarketId": 11869,
+      "printings": {
+        "en": {
+          "id": "d15c6375-2e4e-47f7-88e1-d90794e7f724",
+          "name": "B.F.M. (Big Furry Monster)",
+          "set": "ugl",
+          "lang": "en",
+          "collectorNumber": "29",
+          "imageUrl": "https://cards.scryfall.io/normal/front/d/1/d15c6375-2e4e-47f7-88e1-d90794e7f724.jpg?1783946431",
+          "priceUsd": null,
+          "priceEur": null,
+          "uri": "https://scryfall.com/card/ugl/29/bfm-big-furry-monster"
         }
       }
     }

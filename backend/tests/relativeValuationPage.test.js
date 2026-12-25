@@ -3,7 +3,7 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 const M=require("../../frontend/relative-valuation-model");
 const frontend=path.resolve(__dirname,"../../frontend");
 const date=M.parisToday();
-function setup(authError=false,multi=false,special=false,variants=false,evolution=false){
+function setup(authError=false,multi=false,special=false,variants=false,evolution=false,nmDiscovery=false){
   const html=fs.readFileSync(path.join(frontend,"relative-valuation.html"),"utf8");
   const script=fs.readFileSync(path.join(frontend,"relative-valuation.js"),"utf8");
   class El {
@@ -31,6 +31,7 @@ function setup(authError=false,multi=false,special=false,variants=false,evolutio
   const stocks=examples.map(([nomCarte,availableCount])=>({nomCarte,edition:editionOf(nomCarte),langue:languageOf(nomCarte),availableCount,observationDate:date}));
   const watchlistCards=examples.map(([nomCarte,s,price],i)=>({nomCarte,edition:editionOf(nomCarte),langue:languageOf(nomCarte),id:i+1,cardmarketId:i+1,trendPrice:price,marketReferenceType:"same_printing_market",referenceName:nomCarte,referenceEdition:editionOf(nomCarte),estimatedByCondition:{NM:price,EX:price*.8},observationDaysCount:1,owned:i%2===0}));
   const observations=examples.map(([nomCarte,s,observedMinPrice])=>({nomCarte,edition:editionOf(nomCarte),langue:languageOf(nomCarte),condition:"NM",observationDate:date,observedMinPrice}));
+  if(nmDiscovery)observations.push({nomCarte:"Observed NM",edition:"Legends",langue:"English",condition:"NM",source:"Cardmarket",observedMinPrice:9,observationDate:date});
   if(special)watchlistCards.push({nomCarte:"Missing stock",edition:"Foreign Black Bordered",langue:"French",id:998,owned:true,estimatedByCondition:{NM:120}});
   if(variants){
     for(const [id,vers] of [[801,1],[803,3]])watchlistCards.push({nomCarte:"Mishra's Factory (V."+vers+")",edition:"Antiquities",langue:"English",id,owned:false,scryfallId:"80a",estimatedByCondition:{NM:50}});
@@ -47,7 +48,10 @@ function setup(authError=false,multi=false,special=false,variants=false,evolutio
       if(String(url).endsWith("watchlist.json"))data={generatedAt:date,watchlistCards};
       else if(String(url).endsWith("edition-checklist.json"))data={generatedAt:date,editions:[{name:"Legends",cards:[{key:"Legends|untracked",name:"New card",collectorNumber:"1",scryfallId:"new",indicativePriceEur:6}]},{name:"Revised",cards:[{key:"Revised|under",name:"Under",collectorNumber:"1",scryfallId:"under",indicativePriceEur:8}]},...(variants?[{name:"Antiquities",cards:["80a","80b","80c","80d"].map((n,i)=>({name:"Mishra's Factory",collectorNumber:n,scryfallId:n,key:"Antiquities|"+n,indicativePriceEur:100+i*10}))}]:[])]};
       else if(String(url).endsWith("relative-variant-map.json"))data=variants?{versionMatches:{"Antiquities|Mishra's Factory|V.1":"80c","Antiquities|Mishra's Factory|V.2":"80a","Antiquities|Mishra's Factory|V.3":"80b","Antiquities|Mishra's Factory|V.4":"80d"}}:{versionMatches:{}};
-      else if(String(url).endsWith("relative-discovery.json"))return {ok:false,status:404};
+      else if(String(url).endsWith("relative-discovery.json")){
+        if(!nmDiscovery)return {ok:false,status:404};
+        data={generatedAt:date,rows:[["Observed NM",3],["Near threshold",4.2]].map(([nomCarte,price],i)=>({nomCarte,edition:"Legends",language:"English",key:"test"+i,collectorNumber:String(i+1),price,priceType:"indicative",priceSource:"Cardmarket Trend",priceDate:date}))};
+      }
       else if(String(url).endsWith("estimated-price-history.json"))data=watchlistCards.map(c=>({cardId:c.id,date,estimatedByCondition:c.estimatedByCondition})).concat(evolution?[{cardId:1,date:oldDate,estimatedByCondition:{NM:300,EX:240}}]:[]);
       else if(String(url).endsWith("price-history-snapshots.json"))data=evolution?[{...watchlistCards[0],date:oldDate,trendPrice:200},{...watchlistCards[0],date,trendPrice:500}]:[];
       else if(String(url).endsWith("tracked-price-history.json"))data=[];
@@ -229,4 +233,31 @@ test("V7 relative terminology is descriptive without buy/sell signals",()=>{
   assert.match(html,/Prix faibles relativement au stock/);assert.match(html,/Prix élevés relativement au stock/);
   assert.match(html,/Référence descriptive, pas un juste prix/);assert.doesNotMatch(html,/Sous-cotations potentielles|Surcotations potentielles/);
   assert.ok(html.indexOf('id="rv-chart"')<html.indexOf('id="rv-evolution"'));assert.ok(html.indexOf('id="rv-evolution"')<html.indexOf('id="rv-under-list"'));
+});
+
+test("stock-only movement overview uses the already loaded actual counts without historical price requests",async()=>{
+  const p=setup(false,false,false,false,true);await p.load();const f=p.f;
+  assert.equal(p.requests.length,6);
+  assert.match(f("stock-movement-note").textContent,/1 impressions avec au moins deux dates · 0 paires valides/);
+  f("stock-movement-window").value="all";f("stock-movement-window").events.change();
+  assert.match(f("stock-movement-note").textContent,/1 paires valides/);
+  assert.match(f("stock-movement-note").textContent,/1 baisses · 0 hausses/);
+  assert.equal(f("stock-movement-table").all("tr").length,1);
+  assert.equal(p.requests.length,6);
+});
+
+test("discovery exposes real NM evidence separately from raw Trend and near-threshold fallback",async()=>{
+  const p=setup(false,false,false,false,false,true);await p.load();const f=p.f;
+  assert.match(f("discovery-note").textContent,/1 candidates NM\/EX à vérifier · 1 autres Trends/);
+  const row=f("discovery-table").all("tr").find(r=>r.all("td")[0].textContent==="Observed NM");
+  assert.ok(row);
+  assert.match(row.all("td")[1].textContent,/3/);
+  assert.match(row.all("small").map(n=>n.textContent).join(" "),/NM observé : 9/);
+  assert.match(row.all("td")[3].textContent,/NM relevé/);
+  f("discovery-mode").value="near";f("discovery-mode").events.change();
+  assert.equal(f("discovery-table").all("td")[0].textContent,"Near threshold");
+  assert.match(f("discovery-table").all("td")[3].textContent,/NM non mesuré/);
+  f("discovery-mode").value="crossed";f("discovery-mode").events.change();
+  assert.match(f("discovery-table").all("td")[0].textContent,/Aucune carte/);
+  assert.equal(p.requests.length,6);
 });

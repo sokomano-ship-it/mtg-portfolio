@@ -110,7 +110,7 @@
 <button onclick="addObservation()">Ajouter observation</button>
 </div>
 <div class="admin-card">
-<h2>1b. Saisie rapide priorisée des prix — 3 cartes</h2>
+<h2>1b. Saisie rapide priorisée des prix — 5 cartes</h2>
 <p class="muted">
   Priorité aux cartes sans observation, puis aux anomalies Cardmarket
   nécessitant un contrôle manuel, puis aux cartes pour lesquelles
@@ -119,6 +119,8 @@
   1,00 € et dont le Trend ne dépasse pas 1,00 € ne sont plus proposées.
   En l'absence de Trend propre (ex. FWB), un relevé NM ou EX est nécessaire
   pour cette exclusion ; le Trend indirect ne sert que de signal de remontée.
+  Les cartes déjà observées attendent au moins 14 jours après leur dernier relevé,
+  même en cas d'anomalie persistante. « 5 suivantes » passe le lot actuel jusqu'à demain.
 </p>
 <div class="obs-summary" aria-live="polite" style="margin: 14px 0;">
 <div class="obs-summary-card"><span>Cartes sans aucune saisie</span><strong id="statCardsWithoutObservations">—</strong></div>
@@ -126,7 +128,8 @@
 <div class="obs-summary-card"><span>Total des références disponibles</span><strong id="statCardsObservationTotal">—</strong></div>
 </div>
 <p class="muted" id="observationCoverageHint">Chargement des données nécessaire pour afficher les compteurs.</p>
-<button onclick="loadRandomCards()">🎯 Charger 3 cartes à observer</button>
+<button onclick="loadRandomCards()">🎯 Charger 5 cartes à observer</button>
+<button onclick="loadRandomCards(true)">5 suivantes →</button>
 <div class="obs-table-wrapper">
 <table class="obs-table">
 <thead>
@@ -292,6 +295,10 @@ let observationIndex = new Map();
 let observationIds = new Set();
 const CHEAP_DEFAULT_SOURCE = "Forfait initialisation 0.02 EUR";
 const QUICK_PRICE_REPEAT_MIN_TREND = 1.00;
+const QUICK_PRICE_BATCH_SIZE = 5;
+const QUICK_PRICE_REPEAT_DAYS = 14;
+const QUICK_PRICE_ROTATION_KEY = "mtgQuickPriceRotationV1";
+let quickRotation = {day:"", skipped:new Set()};
 let priceQueueQuotes = new Map();
 let dataLoading = false;
 let priceSaveBusy = false;
@@ -793,7 +800,21 @@ const score =
     };
 }
 
-function loadRandomCards() {
+function quickRotationForToday() {
+  const day = new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
+  if (quickRotation.day !== day) {
+    quickRotation = {day,skipped:new Set()};
+    try {
+      const previous = JSON.parse(localStorage.getItem(QUICK_PRICE_ROTATION_KEY) || "null");
+      if (previous?.day === day && Array.isArray(previous.skipped)) {
+        quickRotation.skipped = new Set(previous.skipped.filter(k=>typeof k==="string"));
+      }
+    } catch {}
+  }
+  return quickRotation;
+}
+
+function loadRandomCards(advance=false) {
   if (priceSaveBusy || dataLoading) return;
   if (!observationDataLoaded || !portfolioDataLoaded || !allSelectableCards.length) {
     log(
@@ -803,8 +824,19 @@ function loadRandomCards() {
   }
 
 
+  // Do not discard unsaved drafts without confirmation.
+  const dirty=randomCards.some((_,i)=>randomEntriesForIndex(i).length>0);
+  if(dirty&&advance!==true){log("Des prix sont en cours de saisie. Enregistre-les ou utilise « 5 suivantes » pour passer ce lot.");return;}
+  if(dirty&&!confirm("Des prix ne sont pas enregistrés. Passer à un autre lot sans les enregistrer ?"))return;
+  if(dirty)randomCards.forEach((_,i)=>clearQuickRow(i));
+  const rotation=quickRotationForToday();
+  if(advance===true&&randomCards.length){
+    for(const card of randomCards)rotation.skipped.add(cardKey(card));
+    try{localStorage.setItem(QUICK_PRICE_ROTATION_KEY,JSON.stringify({day:rotation.day,skipped:[...rotation.skipped]}));}catch{}
+  }
+  const eligible = rotation.skipped.size?allSelectableCards.filter(c=>!rotation.skipped.has(cardKey(c))):allSelectableCards;
   const cardsWithCounts =
-    allSelectableCards.map(card => ({
+    eligible.map(card => ({
       ...card,
       observationCount:
         observationCountForCard(card),
@@ -852,16 +884,16 @@ function loadRandomCards() {
 
 
   /*
-   * S'il existe au moins 3 cartes sans
+   * S'il existe au moins 5 cartes sans
    * observation, elles prennent les
-   * trois places.
+   * cinq places.
    */
 
-  if (zeroObservationCards.length >= 3) {
+  if (zeroObservationCards.length >= QUICK_PRICE_BATCH_SIZE) {
 
     randomCards =
       zeroObservationCards
-        .slice(0, 3)
+        .slice(0, QUICK_PRICE_BATCH_SIZE)
         .map(card => ({
           ...card,
 
@@ -879,7 +911,7 @@ function loadRandomCards() {
 
     log(
       `${zeroObservationCards.length} carte(s) sont encore sans observation. ` +
-      `Les 3 plus chères sont proposées.`
+      `Les 5 plus chères sont proposées.`
     );
 
     return;
@@ -907,7 +939,7 @@ function loadRandomCards() {
 
 
   const remainingSlots =
-    3 - selectedZero.length;
+    QUICK_PRICE_BATCH_SIZE - selectedZero.length;
 
 
   let lowValueSkipped = 0;
@@ -917,7 +949,7 @@ function loadRandomCards() {
             if (card.observationCount <= 0) return false;
             if (lowValuePriceRepeat(card)) { lowValueSkipped++; return false; }
             return (!onlyCheapDefaults(card) || Math.max(card.marketValue,card.priceQueueMarketTrend||0) > 0.15) &&
-                daysSinceLastObservation(card) >= 1;
+                daysSinceLastObservation(card) >= QUICK_PRICE_REPEAT_DAYS;
         })
         .map(card => {
 
@@ -1038,7 +1070,7 @@ function loadRandomCards() {
   } else {
 
     log(
-      "Toutes les cartes ont au moins une observation. " +
+      (rotation.skipped.size ? `${rotation.skipped.size} carte(s) passées pour aujourd’hui. ` : "Toutes les cartes ont au moins une observation. ") +
       (randomCards.length ? `${randomCards.length} carte(s) prioritaires proposées.` : "Aucune carte prioritaire à relever actuellement.") +
       (lowValueSkipped ? ` ${lowValueSkipped} référence(s) de faible valeur déjà saisies écartées.` : "")
     );
