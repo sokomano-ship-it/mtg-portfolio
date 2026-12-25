@@ -75,6 +75,10 @@ test("page loads only GET, renders actual computed points, filters, rank and car
   assert.ok(f("chart").all("path").length>4);
   circles.find(c=>c.attrs["aria-label"].startsWith("Under,")).events.click();
   assert.equal(f("detail").hidden,false);
+  assert.match(f("under-list").all("strong")[0].textContent,/^×/);
+  assert.match(f("over-list").all("strong")[0].textContent,/^×/);
+  assert.ok(f("detail").all("p").some(el=>el.textContent.includes("rapport prix/référence : ×")));
+
   assert.match(f("detail").all("a")[0].href,/rvCard=Under/);
   f("mode").value="NMObserved";await f("mode").events.change();assert.equal(f("language").disabled,false);
   assert.equal(f("chart").all("circle").length,23);

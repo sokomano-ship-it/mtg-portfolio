@@ -4,6 +4,8 @@
   const eur=n=>n===null||!Number.isFinite(n)?"—":n.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
   const num=n=>n===null||!Number.isFinite(n)?"—":n.toLocaleString("fr-FR",{maximumFractionDigits:1});
   const pct=n=>n===null||!Number.isFinite(n)?"—":(n>0?"+":"")+n.toLocaleString("fr-FR",{maximumFractionDigits:1})+" %";
+  const referenceRatio=n=>n===null||n===undefined||!Number.isFinite(n)||n<0?"—":"×"+n.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const ratioText=p=>Number.isFinite(p.price)&&Number.isFinite(p.reference)&&p.reference>0?referenceRatio(p.price/p.reference):"—";
   const labels={under:"Prix faible relativement au stock",over:"Prix élevé relativement au stock",normal:"Dans la bande",unclassified:"Non classée"};
   const colors={under:"#41bdc0",over:"#ebb06a",normal:"#75a9e8",unclassified:"#8792a6"};
   const DEFAULT_API="https://mtg-portfolio-lac.vercel.app/api/market-data";
@@ -228,7 +230,7 @@
     for(const p of [...points].sort((a,b)=>Number(match(a))-Number(match(b))||(a.signal==="unclassified"?-1:0)-(b.signal==="unclassified"?-1:0))){
       const node=svgElement("circle",{class:"rv-point"+(p.key===selected?" rv-selected":"")+(p.timing==="current"&&p.stockAge>180?" rv-stale":"")+(p.weakPrice?" rv-weak":"")+(query.length>=2?(match(p)?" rv-point-match":" rv-point-muted"):""),cx:x(p.stock),cy:y(plotPrice(p)),r:p.signal==="normal"||p.signal==="unclassified"?4.8:5.8,
         fill:colors[p.signal],stroke:"#101a29","stroke-width":1.2,tabindex:0,role:"button","aria-label":p.name+", "+eur(p.price)+", "+p.stock+" exemplaires, "+labels[p.signal]+", "+p.edition+" · "+p.langue});
-      node.dataset.key=p.key;node.append(svgElement("title",{},p.name+" · "+p.edition+" · "+p.langue+" — "+eur(p.price)+(adjusted?" (normalisé "+eur(p.chartPrice)+")":"")+" — "+num(p.stock)+" ex. ("+p.stockAge+" j) — "+labels[p.signal]+(p.deviation!==null?" ("+pct(p.deviation)+")":"")));
+      node.dataset.key=p.key;node.append(svgElement("title",{},p.name+" · "+p.edition+" · "+p.langue+" — "+eur(p.price)+(adjusted?" (normalisé "+eur(p.chartPrice)+")":"")+" — "+num(p.stock)+" ex. ("+p.stockAge+" j) — "+labels[p.signal]+(p.deviation!==null?" ("+ratioText(p)+" la référence)":"")));
       node.addEventListener("click",()=>choose(p.key,false));
       node.addEventListener("focus",()=>choose(p.key,false));
       node.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose(p.key,false);}});
@@ -300,7 +302,7 @@
       if(kind==="peer"){
         rhs.append(elem("strong",num(p.stockRatio*100)+" % du stock médian","rv-under"),elem("small","Médiane "+num(p.peerStock)+" ex. · "+p.peerCount+" comparables · "+p.peerScope));
       }else{
-        rhs.append(elem("strong",pct(p.deviation),kind==="under"?"rv-under":"rv-over"),elem("small","Réf. statistique "+eur(p.reference)+" · "+p.confidence));
+        rhs.append(elem("strong",ratioText(p),kind==="under"?"rv-under":"rv-over"),elem("small","Réf. statistique "+eur(p.reference)+" · Échantillon : "+p.confidence));
       }
       row.append(lhs,rhs);dest.append(row);
     }
@@ -316,10 +318,10 @@
     const rows=points.filter(p=>!search||p.name.toLocaleLowerCase("fr").includes(search)).sort((a,b)=>a.name.localeCompare(b.name,"fr")||a.edition.localeCompare(b.edition));
     for(const p of rows){
       const tr=elem("tr"),name=elem("td");name.append(rankButton(p),elem("small",p.edition+" · "+p.langue+(p.owned?" · En collection":" · Suivie")));
-      const signal=elem("td",labels[p.signal],p.signal==="under"?"rv-under":p.signal==="over"?"rv-over":"");signal.append(elem("small",p.confidence));
+      const signal=elem("td",labels[p.signal],p.signal==="under"?"rv-under":p.signal==="over"?"rv-over":"");signal.append(elem("small","Échantillon : "+p.confidence));
       if(p.intraSignal&&p.intraSignal!=="unclassified")signal.append(elem("small",p.intraSignal===p.signal&&(p.signal==="under"||p.signal==="over")?"Même positionnement en intra-édition":"Intra-édition : "+labels[p.intraSignal]));
       if(p.weakPrice)signal.append(elem("small","Prix peu étayé"));
-      tr.append(name,elem("td",eur(p.price)),elem("td",num(p.stock)),elem("td",p.stockDate+" ("+p.stockAge+" j)"),elem("td",eur(p.reference)),elem("td",p.editionFactor===null?"—":"×"+p.adjustmentFactor.toLocaleString("fr-FR",{maximumFractionDigits:3})),elem("td",pct(p.deviation)),
+      tr.append(name,elem("td",eur(p.price)),elem("td",num(p.stock)),elem("td",p.stockDate+" ("+p.stockAge+" j)"),elem("td",eur(p.reference)),elem("td",p.editionFactor===null?"—":"×"+p.adjustmentFactor.toLocaleString("fr-FR",{maximumFractionDigits:3})),elem("td",ratioText(p)),
         elem("td",p.peerStock===null?"—":num(p.peerStock)+" ("+p.peerCount+" · "+p.peerScope+")"),signal,elem("td",pct(p.reprintDeviation??null),p.reprintSignal==="under"?"rv-under":p.reprintSignal==="over"?"rv-over":""));root.append(tr);
     }
     if(!rows.length){const tr=elem("tr"),td=elem("td","Aucune carte correspondant aux filtres.");td.colSpan=10;tr.append(td);root.append(tr);}
@@ -333,7 +335,7 @@
       elem("p","Stock total : "+num(p.stock)+" ex. · relevé du "+p.stockDate+" ("+p.stockAge+" j)"+
         (p.previousDate?" · précédent : "+num(p.previousStock)+" ex. le "+p.previousDate+(p.stockChange!==null?" ("+pct(p.stockChange)+")":""):" · aucun relevé précédent")),
       elem("p",p.timing==="current"?"Fraîcheur du stock : "+p.freshness.label+" · coefficient indicatif "+Math.round(p.freshness.factor*100)+" % (pas une probabilité).":"Analyse historique : ni le prix ni le stock ne sont présentés comme actuels."),
-      elem("p",labels[p.signal]+(p.reference!==null?" · référence statistique : "+eur(p.reference)+" · écart : "+pct(p.deviation)+" · "+p.confidence:" · pas de référence suffisamment étayée"),p.signal==="under"?"rv-under":p.signal==="over"?"rv-over":""),
+      elem("p",labels[p.signal]+(p.reference!==null?" · référence statistique : "+eur(p.reference)+" · rapport prix/référence : "+ratioText(p)+" · Échantillon : "+p.confidence:" · pas de référence suffisamment étayée"),p.signal==="under"?"rv-under":p.signal==="over"?"rv-over":""),
       elem("p",p.peerStock===null?"Pas assez de cartes de prix comparable.":"Stock médian à prix comparable : "+num(p.peerStock)+" ex. ("+p.peerCount+" autres cartes ; ratio ×"+num(p.stockRatio)+" ; "+p.peerScope+")."));
     if(p.comparisonMode==="adjusted"&&p.editionFactor!==null)inner.append(elem("p","Prix normalisé (graphique) : "+eur(p.chartPrice)+" · facteur combiné édition/langue ×"+num(p.adjustmentFactor)+" · effet édition seul ×"+num(p.editionFactor)+" · "+p.editionN+" stocks positifs dans l’édition, "+p.cohortN+" dans l’édition/langue. La référence réelle et le prix source restent en euros non normalisés."));
     if(p.intraSignal)inner.append(elem("p","Comparaison intra-édition : "+labels[p.intraSignal]+(p.intraDeviation!==null?" ("+pct(p.intraDeviation)+")":"")));
@@ -399,7 +401,7 @@
       if(!r.tracked)quality.append(editionLink(r));
       const key=M.evolutionKey({nomCarte:r.name,edition:r.edition});
       if(evoEntries.some(e=>e.key===key)){const b=elem("button","Historique","rv-text-button");b.type="button";b.addEventListener("click",()=>openEvolution(key,r.language));quality.append(b);}
-      tr.append(identity,price,stock,elem("td",pct(r.adjusted?.deviation??null)),relative,quality);root.append(tr);
+      tr.append(identity,price,stock,elem("td",r.adjusted?ratioText(r.adjusted):"—"),relative,quality);root.append(tr);
     }
   }
   function renderDiscovery(){

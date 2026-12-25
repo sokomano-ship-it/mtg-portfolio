@@ -309,3 +309,24 @@ test("stock signal source uses exact printing, excludes watch levels and falls b
   const n=await none.run("loadStockRadarSignals(Date.parse(stockToday()))");
   assert.equal(n.signals.size,0);assert.match(n.status,/indisponibles/);
 });
+
+test("owned Fourth Edition Wrath of God qualifies for its first stock despite sub-five Trend; own NM/EX only",async()=>{
+  const wrath={nomCarte:"Wrath of God",edition:"Fourth Edition",langue:"French",cardmarketId:6142,
+    trendPrice:4.4,estimatedByCondition:{NM:5.68,EX:4.05},observationDaysCount:2};
+  const shivan={...wrath,nomCarte:"Shivan Dragon",cardmarketId:1,trendPrice:3.14,estimatedByCondition:{NM:4.69}};
+  const noEvidence={...wrath,nomCarte:"No grade evidence",cardmarketId:2,observationDaysCount:0,estimatedByCondition:{NM:15}};
+  const oldOnly={...wrath,nomCarte:"Old observation",cardmarketId:3,observationDaysCount:0,estimatedByCondition:{NM:3}};
+  const wrongLang={...wrath,nomCarte:"Wrong language",cardmarketId:4,observationDaysCount:0,estimatedByCondition:{NM:3}};
+  const cheap={...wrath,nomCarte:"Still inexpensive",cardmarketId:5,estimatedByCondition:{NM:.8},trendPrice:.3};
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
+  const ago=n=>new Date(Date.parse(today)-n*86400000).toISOString().slice(0,10);
+  const rec=(c,v,n,grade="NM")=>({...c,condition:grade,observedMinPrice:v,observationDate:ago(n),source:"Cardmarket"});
+  const p=page("admin.html",{cards:[wrath,shivan,noEvidence,oldOnly,wrongLang,cheap],stocks:[],prices:[
+    rec(shivan,9,10),rec(oldOnly,50,181),rec({...wrongLang,langue:"Italian"},100,2),rec({...cheap,edition:"Unlimited"},100,2)
+  ]});
+  await p.run("loadPortfolio()");await p.run("loadData()");await p.run("loadStockPriority()");
+  assert.deepEqual(JSON.parse(p.run("JSON.stringify(stockCards.map(c=>[c.nomCarte,c.marketValue,c.stockPriceSource]))")),[
+    ["Shivan Dragon",9,"Observation NM (édition propre)"],["Wrath of God",5.68,"Estimation NM (édition propre)"]
+  ]);
+  assert.equal(p.posts.length,0);
+});

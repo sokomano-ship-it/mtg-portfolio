@@ -160,7 +160,7 @@
 <div class="admin-card" id="stockSection">
 <h2>1c. Disponibilité Cardmarket — 5 cartes</h2>
 <p class="muted">Relevés de stock indépendants des prix. Nombre total d'exemplaires en vente pour une même impression, toutes langues et tous états, sans foil.</p>
-<p class="muted">D'abord un relevé pour chaque impression suivie (même sans prix), ainsi que les cartes possédées de plus de 5 €. Ensuite, à partir du dernier relevé : signal du radar d'achat (15 j), prix supérieur à 5 € et dernier stock inférieur à 50 ex. (30 j), prix de 100 € ou plus (60 j), autres impressions (365 j). La règle la plus prioritaire arrivée à échéance s'applique, même avec un seul relevé. Même impression et variantes distinctes, langues regroupées. Le prix de référence conserve les règles FWB existantes.</p>
+<p class="muted">D'abord un relevé pour chaque impression suivie (même sans prix), ainsi que les cartes possédées dont le Trend propre, une estimation NM/EX étayée ou un relevé NM/EX récent dépasse 5 €. Ensuite, à partir du dernier relevé : signal du radar d'achat (15 j), prix supérieur à 5 € et dernier stock inférieur à 50 ex. (30 j), prix de 100 € ou plus (60 j), autres impressions (365 j). La règle la plus prioritaire arrivée à échéance s'applique, même avec un seul relevé. Même impression et variantes distinctes, langues regroupées. Hors FWB, le prix retenu pour la priorité est le plus élevé des prix admissibles (relevé NM/EX de 180 jours maximum en complément du Trend et de l’estimation) ; les règles FWB existantes restent inchangées.</p>
 <button id="loadStockPriorityButton" onclick="loadStockPriority()">📦 Proposer 5 stocks à relever</button>
 <p class="muted" id="stockPriorityHint">Charge les données et le portefeuille, puis propose les cartes.</p>
 <div class="obs-table-wrapper">
@@ -2162,11 +2162,29 @@ function stockRevisedPrices(watch) {
   }
   return index;
 }
-function stockEligibilityPrice(card,revised,observationIndex) {
+function stockEligibilityPrice(card,revised,observationIndex,today=Date.parse(stockToday())) {
   const direct=stockDirectTrend(card);
-  if(direct) return {value:direct,source:"Trend Cardmarket (édition propre)"};
   const own=stockOwnPrice(card,observationIndex);
-  if(normalizeEdition(card.edition)!=="foreign white bordered") return own;
+  if(normalizeEdition(card.edition)!=="foreign white bordered") {
+    // Stock eligibility is not valuation: qualifying NM/EX may be higher than
+    // the ungraded Trend. Never borrow another printing's price or stock.
+    let best=direct?{value:direct,source:"Trend Cardmarket (édition propre)"}:own;
+    const published=card.lastObservedMinByCondition||{};
+    const evidence=Number(card.observationDaysCount)>0||Number(card.pricingObservationCount)>0||
+      Object.values(published).some(v=>stockPositivePrice(v)>0);
+    const actual=observationIndex.get(cardKey(card));
+    for(const grade of ["NM","EX"]) {
+      const estimated=evidence?stockPositivePrice(card.estimatedByCondition?.[grade]):0;
+      if(estimated>(best?.value||0)) best={value:estimated,source:"Estimation "+grade+" (édition propre)"};
+      const obs=actual?.get(grade);
+      const age=obs?(today-Date.parse(obs.date))/86400000:Infinity;
+      if(age>=0&&age<=180&&obs.value>(best?.value||0))
+        best={value:obs.value,source:"Observation "+grade+" (édition propre)"};
+    }
+    return best;
+  }
+  // Existing FWB rules remain exactly as before (including direct product quotes).
+  if(direct) return {value:direct,source:"Trend Cardmarket (édition propre)"};
   // Keep the FWB identity. Revised is a price proxy only, not a stock source.
   let proxy=revised.get(stockNormalize(card.nomCarte))||0;
   if(!proxy && normalizeEdition(card.referenceEdition)==="revised" &&
@@ -2257,7 +2275,7 @@ async function loadStockPriority() {
     for(const rows of histories.values()) rows.sort((a,b)=>b.observationDate.localeCompare(a.observationDate));
     for(const card of candidates) {
       if(!card.nomCarte || !card.edition || !card.langue || !known.has(cardKey(card))) continue;
-      const price=stockEligibilityPrice(card,revised,observationIndex);
+      const price=stockEligibilityPrice(card,revised,observationIndex,today);
       const key=stockKey(card);
       if(!trackedKeys.has(key)&&!(price?.value>5)) continue;
       const history=histories.get(key)||[], last=history[0];
