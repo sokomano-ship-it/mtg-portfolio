@@ -125,9 +125,12 @@ jobs:
 
           git push origin HEAD:main
 
-      - name: Generate frontend files for push deployment
+      # A code-only push must not create a new valuation from the old
+      # pricingSimulation.json tracked in Git. Publish the last completed
+      # daily/sync valuation; rebuild the radar/stock reports below.
+      - name: Keep last completed portfolio valuation for push deployment
         if: github.event_name == 'push'
-        run: node backend/exportPortfolioJson.js
+        run: node backend/exportPortfolioJson.js --published-details-only
 
       - name: Rebuild tracked history from Turso
         run: node backend/exportTrackedHistoryFromTurso.js

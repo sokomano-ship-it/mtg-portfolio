@@ -6,6 +6,7 @@ const db = require("./database");
 const { calculateEtatPrice } = require("./conditionPricing");
 const { buildNmOpportunities } = require("./opportunityScoring");
 const { protectItalianExport } = require("./pricingEngine/italianPricingState");
+const portfolioPerformanceEngine = require("../frontend/portfolio-performance");
 
 const outputDir = path.join(__dirname, "..", "frontend", "data");
 const MODEL_START_DATE = "2026-09-13";
@@ -508,314 +509,29 @@ function getEstimatedConditionPrice(card) {
     );
 }
 
+const performanceIndexes = new WeakMap();
 function calculateConstantPerimeterPerformance(
-    cards,
-    estimatedPriceHistory,
-    portfolioHistory,
-    currentInventory,
-    days,
-    category = null
+    cards, estimatedPriceHistory, portfolioHistory, currentInventory, days, category = null
 ) {
-    if (
-        !Array.isArray(portfolioHistory) ||
-        !portfolioHistory.length ||
-        !Array.isArray(currentInventory)
-    ) {
-        return {
-            performance: null,
-            change: null,
-            previousValue: null,
-            currentValue: null,
-            comparableCards: 0
-        };
+    if (!performanceIndexes.has(estimatedPriceHistory)) {
+        performanceIndexes.set(estimatedPriceHistory, portfolioPerformanceEngine.buildIndex(estimatedPriceHistory, MODEL_START_DATE));
     }
-
-    /*
-     * La date de référence est la dernière date réellement
-     * disponible dans l'historique du portefeuille.
-     */
-    const latestDate = String(
-        portfolioHistory[
-            portfolioHistory.length - 1
-        ]?.date || ""
-    ).slice(0, 10);
-
-    if (!latestDate) {
-        return {
-            performance: null,
-            change: null,
-            previousValue: null,
-            currentValue: null,
-            comparableCards: 0
-        };
-    }
-
-    const targetDate = new Date(
-        `${latestDate}T00:00:00Z`
-    );
-
-    targetDate.setUTCDate(
-        targetDate.getUTCDate() - days
-    );
-
-    const target =
-    targetDate
-        .toISOString()
-        .slice(0, 10);
-
-/*
- * Une performance n'est disponible que si toute
- * la période demandée est couverte par le modèle actuel.
- *
- * Exemple :
- * modèle démarré le 13/09/2026
- * => le 08/10/2026, une performance 30 jours
- *    n'est pas encore calculable.
- */
-if (target < MODEL_START_DATE) {
-    return {
-        performance: null,
-        change: null,
-        previousValue: null,
-        currentValue: null,
-        comparableCards: 0
-    };
+    const index = performanceIndexes.get(estimatedPriceHistory);
+    const latest = portfolioHistory.at(-1);
+    const endDate = portfolioPerformanceEngine.day(latest?.date);
+    const startDate = endDate ? new Date(Date.parse(endDate)-days*86400000).toISOString().slice(0,10) : null;
+    const target = portfolioHistory.find(row=>portfolioPerformanceEngine.day(row.date)===startDate);
+    const total = row => category === null ? row?.totalValue : row?.categoryValues?.[category];
+    return portfolioPerformanceEngine.forExport(portfolioPerformanceEngine.calculate({
+        cards,history:portfolioHistory,index,startDate,endDate,modelStart:MODEL_START_DATE,
+        select:card=>category===null||portfolioPerformanceEngine.category(card)===category,
+        totalBefore:total(target),totalAfter:total(latest)
+    }));
 }
-
-/*
- * On part de la collection actuelle.
- */
-const targetInventory = new Map(
-        currentInventory.map(card => [
-            String(card.id),
-            { ...card }
-        ])
-    );
-
-    /*
-     * Puis on remonte l'historique à l'envers.
-     *
-     * IMPORTANT :
-     * on annule uniquement les changements POSTÉRIEURS
-     * à la date cible.
-     */
-    const rowsToReverse =
-        portfolioHistory
-            .filter(row =>
-                row?.date &&
-                String(row.date).slice(0, 10) > target &&
-                String(row.date).slice(0, 10) <= latestDate
-            )
-            .sort((a, b) =>
-                String(b.date).localeCompare(
-                    String(a.date)
-                )
-            );
-
-    rowsToReverse.forEach(row => {
-        const changes =
-            row.collectionChanges;
-
-        if (!changes) {
-            return;
-        }
-
-        /*
-         * Une carte ajoutée ce jour-là
-         * n'existait pas avant.
-         */
-        (changes.added || [])
-            .forEach(card => {
-                targetInventory.delete(
-                    String(card.id)
-                );
-            });
-
-        /*
-         * Une carte retirée ce jour-là
-         * existait encore avant.
-         */
-        (changes.removed || [])
-            .forEach(card => {
-                targetInventory.set(
-                    String(card.id),
-                    { ...card }
-                );
-            });
-
-        /*
-         * Un changement de catégorie est annulé.
-         */
-        (changes.moved || [])
-            .forEach(card => {
-                const id =
-                    String(card.id);
-
-                const existing =
-                    targetInventory.get(id);
-
-                if (!existing) {
-                    return;
-                }
-
-                targetInventory.set(
-                    id,
-                    {
-                        ...existing,
-                        categorie:
-                            card.fromCategory ??
-                            existing.categorie
-                    }
-                );
-            });
-    });
-
-    let currentValue = 0;
-    let previousValue = 0;
-    let comparableCards = 0;
-
-    cards.forEach(card => {
-        const id =
-            String(card.id);
-
-        /*
-         * La carte doit exister aux deux extrémités.
-         */
-        const historicalCard =
-            targetInventory.get(id);
-
-        if (!historicalCard) {
-            return;
-        }
-
-        /*
-         * Pour une catégorie, la carte doit appartenir
-         * à cette même catégorie aux deux dates.
-         */
-        if (category !== null) {
-            const currentCategory =
-                String(
-                    card.categorie ||
-                    "Non classé"
-                ).trim();
-
-            const historicalCategory =
-                String(
-                    historicalCard.categorie ||
-                    "Non classé"
-                ).trim();
-
-            if (
-                currentCategory !== category ||
-                historicalCategory !== category
-            ) {
-                return;
-            }
-        }
-
-        /*
-         * Dernier prix disponible à la date cible
-         * ou avant.
-         */
-        const previous =
-            estimatedPriceHistory
-                .filter(row =>
-                    Number(row.cardId) ===
-                        Number(card.id) &&
-                    row.date &&
-                    String(row.date).slice(0, 10) >=
-                        MODEL_START_DATE &&
-                    String(row.date).slice(0, 10) <=
-                        target
-                )
-                .sort((a, b) =>
-                    String(b.date).localeCompare(
-                        String(a.date)
-                    )
-                )[0];
-
-        if (!previous) {
-            return;
-        }
-
-        /*
-         * On utilise l'état de la carte à la date
-         * historique pour calculer sa valeur passée.
-         */
-        const previousPrice =
-            Number(
-                getEstimatedPriceFromSnapshot(
-                    previous,
-                    historicalCard.etat ||
-                    card.etat
-                ) || 0
-            );
-
-        const currentPrice =
-            Number(
-                getEstimatedConditionPrice(card) || 0
-            );
-
-        if (
-            previousPrice <= 0 ||
-            currentPrice <= 0
-        ) {
-            return;
-        }
-
-        previousValue += previousPrice;
-        currentValue += currentPrice;
-        comparableCards += 1;
-    });
-
-    if (
-        previousValue <= 0 ||
-        comparableCards === 0
-    ) {
-        return {
-            performance: null,
-            change: null,
-            previousValue: null,
-            currentValue: null,
-            comparableCards: 0
-        };
-    }
-
-    const change =
-        currentValue -
-        previousValue;
-
-    return {
-        performance: Number(
-            (
-                change /
-                previousValue *
-                100
-            ).toFixed(2)
-        ),
-
-        change:
-            Number(change.toFixed(2)),
-
-        previousValue:
-            Number(
-                previousValue.toFixed(2)
-            ),
-
-        currentValue:
-            Number(
-                currentValue.toFixed(2)
-            ),
-
-        comparableCards
-    };
-}
-
 
 const FBB_BASIC_LANDS = new Set([
     "Forest", "Island", "Mountain", "Plains", "Swamp"
 ]);
-
 
 function getFbbBasicLandName(card) {
     if (
@@ -1113,141 +829,35 @@ function getFbbReferencePerformance(history, days) {
 
 
 
-function buildInvestmentAnalysis(
-    cards,
-    estimatedPriceHistory,
-    fbbReferenceHistory = new Map()
-) {
-    return groupByCardEditionEtat(cards)
-        .map(card => {
-            const historyRows = estimatedPriceHistory
-                .filter(row => Number(row.cardId) === Number(card.id))
-                .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-
-            const currentEstimatedPrice =
-    Number(getEstimatedConditionPrice(card) || 0);
-
-            function buildPeriod(days) {
-                const previous = getPreviousSnapshot(historyRows, days);
-
-                const previousPrice = previous
-                    ? getEstimatedPriceFromSnapshot(previous, card.etat)
-                    : null;
-
-                return {
-                    price: previousPrice,
-                    performance: calculatePerformance(
-                        currentEstimatedPrice,
-                        previousPrice
-                    )
-                };
-            }
-
-            const d7 = buildPeriod(7);
-            const d30 = buildPeriod(30);
-            const d60 = buildPeriod(60);
-            const d180 = buildPeriod(180);
-            const d365 = buildPeriod(365);
-
-
-const fbbLand = getFbbBasicLandName(card);
-
-if (fbbLand) {
-const versionMatch = String(card.nomCarte || "").match(
-    /\(V\.([123])\)$/
-);
-
-const version = versionMatch
-    ? `V.${versionMatch[1]}`
-    : String(card.version || "").trim();
-
-const referenceHistory =
-    fbbReferenceHistory.get(`${fbbLand}|${version}`);
-
-    // Sans historique suffisant, on n'invente
-    // aucune performance.
-    for (const [days, period] of [
-        [7, d7],
-        [30, d30],
-        [60, d60],
-        [180, d180],
-        [365, d365]
-    ]) {
-        period.performance =
-            getFbbReferencePerformance(
-                referenceHistory,
-                days
-            );
+function buildInvestmentAnalysis(cards, estimatedPriceHistory, portfolioHistory) {
+    if (!performanceIndexes.has(estimatedPriceHistory)) {
+        performanceIndexes.set(estimatedPriceHistory, portfolioPerformanceEngine.buildIndex(estimatedPriceHistory, MODEL_START_DATE));
     }
-}
-
-
-            return {
-                id: card.id,
-                nomCarte: card.nomCarte,
-                edition: card.edition,
-                langue: card.langue,
-                etat: card.etat,
-                version: card.version || null,
-                quantity: card.quantity || 1,
-                scryfallId: card.scryfallId || null,
-scryfallUri: card.scryfallUri || null,
-
-                currentEstimatedPrice: Number(currentEstimatedPrice.toFixed(2)),
-                lotValue: Number((currentEstimatedPrice * (card.quantity || 1)).toFixed(2)),
-
-                price7d: d7.price,
-                perf7d: d7.performance,
-
-                price30d: d30.price,
-                perf30d: d30.performance,
-
-                price60d: d60.price,
-                perf60d: d60.performance,
-
-                price180d: d180.price,
-                perf180d: d180.performance,
-
-                price365d: d365.price,
-                perf365d: d365.performance,
-
-                confidence:
-    card.gradeModelConfidence ??
-    card.pricingConfidence ??
-    null,
-
-observationDaysCount:
-    card.observationDaysCount ??
-    0,
-
-pricingModel:
-    card.pricingModel ??
-    null,
-
-gradeModelSource:
-    card.gradeModelSource ??
-    null
-            };
-        })
-        .sort((a, b) => {
-            const aScore =
-                a.perf30d ??
-                a.perf7d ??
-                a.perf60d ??
-                a.perf180d ??
-                a.perf365d ??
-                0;
-
-            const bScore =
-                b.perf30d ??
-                b.perf7d ??
-                b.perf60d ??
-                b.perf180d ??
-                b.perf365d ??
-                0;
-
-            return bScore - aScore;
-        });
+    return portfolioPerformanceEngine.investmentLots(
+        cards, portfolioHistory, performanceIndexes.get(estimatedPriceHistory), MODEL_START_DATE
+    ).map(({card,quantity,lotValue,asOf,periods}) => {
+        const row = {
+            id:card.id, nomCarte:card.nomCarte, edition:card.edition, langue:card.langue,
+            etat:card.etat, version:card.version||null, quantity, asOf,
+            scryfallId:card.scryfallId||null, scryfallUri:card.scryfallUri||null,
+            currentEstimatedPrice:Number((lotValue/quantity).toFixed(2)), lotValue,
+            confidence:card.gradeModelConfidence??card.pricingConfidence??null,
+            observationDaysCount:card.observationDaysCount??0,
+            pricingModel:card.pricingModel??null, gradeModelSource:card.gradeModelSource??null
+        };
+        for (const {period} of portfolioPerformanceEngine.horizons) {
+            const p=periods[period];
+            if (!p) continue; // Les horizons sans données ne gonflent pas l'export.
+            row["price"+period]=p.price;
+            row["perf"+period]=p?.performance??null;
+            row["change"+period]=p?.change??null;
+            row["previousValue"+period]=p?.previousValue??null;
+            row["currentValue"+period]=p?.currentValue??null;
+            row["comparableCards"+period]=p?.comparableCards??0;
+            row["referenceDate"+period]=p?.referenceDate??null;
+        }
+        return row;
+    }).sort((a,b)=>(b.perf30d??b.perf7d??0)-(a.perf30d??a.perf7d??0));
 }
 
 function addPrixEtat(card) {
@@ -1970,6 +1580,118 @@ console.log(
 );
 }
 
+async function buildCardDetails(cards) {
+    fs.rmSync(
+    cardDetailsDir,
+    {
+        recursive: true,
+        force: true
+    }
+);
+
+fs.mkdirSync(
+    cardDetailsDir,
+    {
+        recursive: true
+    }
+);
+
+const cardDetailsIndex = {};
+
+    for (const card of cards) {
+        const history = await all(`
+            SELECT
+                date,
+                trendPrice,
+                avgPrice,
+                lowPrice
+            FROM card_price_history
+            WHERE cardId = ?
+            ORDER BY date
+        `, [card.id]);
+
+        function perf(days) {
+    const filteredHistory = history
+        .filter(row =>
+            row.date &&
+            String(row.date).slice(0, 10) >= MODEL_START_DATE
+        )
+        .sort((a, b) =>
+            String(a.date).localeCompare(String(b.date))
+        );
+
+    if (!filteredHistory.length) {
+        return null;
+    }
+
+    const latestRow =
+        filteredHistory[filteredHistory.length - 1];
+
+    const targetDate = new Date(latestRow.date);
+    targetDate.setDate(targetDate.getDate() - days);
+
+    const previousRow = [...filteredHistory]
+        .reverse()
+        .find(row =>
+            new Date(row.date) <= targetDate
+        );
+
+    if (!previousRow) {
+        return null;
+    }
+
+    return calculatePerformance(
+        Number(latestRow.trendPrice),
+        Number(previousRow.trendPrice)
+    );
+}
+
+     const cardDetail = {
+    card,
+    history,
+    performance: {
+        perf7d: perf(7),
+        perf30d: perf(30),
+        perf90d: perf(90),
+        perf180d: perf(180),
+        perf365d: perf(365)
+    }
+};
+
+writeJson(
+    path.join(
+        cardDetailsDir,
+        `${card.id}.json`
+    ),
+    cardDetail
+);
+
+/*
+ * Le fichier card-details.json devient uniquement
+ * un index léger des cartes disponibles.
+ */
+cardDetailsIndex[String(card.id)] = {
+    id: card.id
+};
+    }
+
+    return cardDetailsIndex;
+}
+
+async function publishDetailsOnly() {
+    // All four published valuation files must exist; deliberately do not
+    // read pricingSimulation or write any portfolio valuation/history.
+    for(const key of ["cards","portfolioSummary","portfolioHistory","portfolioInventory"]){
+        if(!fs.existsSync(splitOutputFiles[key]))throw Error("Missing published valuation: "+key);
+    }
+    const published=JSON.parse(fs.readFileSync(splitOutputFiles.cards,"utf8"));
+    if(!Array.isArray(published.cards))throw Error("Invalid published cards");
+    const cardDetails=await buildCardDetails(published.cards);
+    writeJson(splitOutputFiles.cardDetails,{generatedAt:published.generatedAt,cardDetails});
+    console.log("Published valuation retained; "+published.cards.length+" card details rebuilt.");
+    db.close();
+}
+
 async function main() {
     const pricingMap = readPricingSimulation();
     const estimatedPriceHistory = readEstimatedPriceHistory();
@@ -2111,7 +1833,8 @@ function buildPortfolioInventoryEntry(row, currentCard = null) {
         categorie:
             currentCard?.categorie ??
             row.categorie ??
-            null
+            null,
+        version: row.version ?? currentCard?.version ?? null
     };
 }
 
@@ -2718,6 +2441,12 @@ perf1825d:
     )
 };
 
+for (const [period,result] of Object.entries(portfolioPerformance)) {
+    if (result.reason==="unreconciled") console.warn(
+        `Portefeuille ${period}: variation non réconciliée (${result.residual} EUR), ${result.comparableCards}/${result.currentCards} exemplaires comparables, ${result.startDate} -> ${result.endDate}`
+    );
+}
+
 /*
  * Performances par catégorie à périmètre constant.
  *
@@ -2914,6 +2643,7 @@ const changePct =
         : 0;
 
 const portfolioSummary = {
+    asOf: latestHistory?.date || null,
     today: Number(today.toFixed(2)),
     estimatedTotalValue:
         Number(today.toFixed(2)),
@@ -3095,18 +2825,8 @@ await saveTrackedPriceHistory(watchlistCards);
 
 
 
-// Utiliser les vrais historiques FBB pour les performances.
-const updatedFbbReferenceHistory =
-    await loadFbbMarketHistory();
-
-
-
-const investmentAnalysis = buildInvestmentAnalysis(
-    cards,
-    estimatedPriceHistory,
-    updatedFbbReferenceHistory
-);
-
+// Performance des exemplaires réellement détenus, tous grades et variantes séparés.
+const investmentAnalysis = buildInvestmentAnalysis(cards, estimatedPriceHistory, portfolioHistoryEstimated);
 
 const opportunities =
     buildNmOpportunities(
@@ -3162,142 +2882,7 @@ const opportunities =
                 null
         };
     });
-    fs.rmSync(
-    cardDetailsDir,
-    {
-        recursive: true,
-        force: true
-    }
-);
-
-fs.mkdirSync(
-    cardDetailsDir,
-    {
-        recursive: true
-    }
-);
-
-const cardDetailsIndex = {};
-
-    function buildEstimatedHistoryForCard(card, estimatedPriceHistory) {
-    const condition = String(card.etat || "").toUpperCase();
-
-    return estimatedPriceHistory
-    .filter(row =>
-        Number(row.cardId) === Number(card.id) &&
-        row.date &&
-        String(row.date).slice(0, 10) >= MODEL_START_DATE
-    )
-        .sort((a, b) => String(a.date).localeCompare(String(b.date)))
-        .map(row => {
-            let estimatedByCondition =
-                row.estimatedByCondition ||
-                null;
-
-            if (typeof estimatedByCondition === "string") {
-                try {
-                    estimatedByCondition = JSON.parse(estimatedByCondition);
-                } catch {
-                    estimatedByCondition = null;
-                }
-            }
-
-            const historicalEstimatedPrice =
-                row.estimatedConditionPrice ??
-                row.estimatedPrice ??
-                null;
-
-            const estimatedConditionPrice =
-                historicalEstimatedPrice ??
-                estimatedByCondition?.[condition] ??
-                null;
-
-            return {
-                ...row,
-                etat: card.etat,
-                estimatedByCondition,
-                estimatedConditionPrice,
-                estimatedPrice: estimatedConditionPrice
-            };
-        });
-}
-
-    for (const card of cards) {
-        const history = await all(`
-            SELECT
-                date,
-                trendPrice,
-                avgPrice,
-                lowPrice
-            FROM card_price_history
-            WHERE cardId = ?
-            ORDER BY date
-        `, [card.id]);
-
-        function perf(days) {
-    const filteredHistory = history
-        .filter(row =>
-            row.date &&
-            String(row.date).slice(0, 10) >= MODEL_START_DATE
-        )
-        .sort((a, b) =>
-            String(a.date).localeCompare(String(b.date))
-        );
-
-    if (!filteredHistory.length) {
-        return null;
-    }
-
-    const latestRow =
-        filteredHistory[filteredHistory.length - 1];
-
-    const targetDate = new Date(latestRow.date);
-    targetDate.setDate(targetDate.getDate() - days);
-
-    const previousRow = [...filteredHistory]
-        .reverse()
-        .find(row =>
-            new Date(row.date) <= targetDate
-        );
-
-    if (!previousRow) {
-        return null;
-    }
-
-    return calculatePerformance(
-        Number(latestRow.trendPrice),
-        Number(previousRow.trendPrice)
-    );
-}
-
-     const cardDetail = {
-    card,
-    history,
-    performance: {
-        perf7d: perf(7),
-        perf30d: perf(30),
-        perf90d: perf(90),
-        perf180d: perf(180),
-        perf365d: perf(365)
-    }
-};
-
-writeJson(
-    path.join(
-        cardDetailsDir,
-        `${card.id}.json`
-    ),
-    cardDetail
-);
-
-/*
- * Le fichier card-details.json devient uniquement
- * un index léger des cartes disponibles.
- */
-cardDetailsIndex[String(card.id)] = {
-    id: card.id
-};
-    }
+    const cardDetailsIndex = await buildCardDetails(cards);
 
     fs.mkdirSync(outputDir, { recursive: true });
 
@@ -3378,7 +2963,7 @@ writeJson(splitOutputFiles.investmentAnalysis, {
     db.close();
 }
 
-main().catch(error => {
+(process.argv.includes("--published-details-only") ? publishDetailsOnly() : main()).catch(error => {
     console.error(error);
     process.exit(1);
 });

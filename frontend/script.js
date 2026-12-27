@@ -151,6 +151,7 @@ let valueBucketChart = null;
 
 let cachedPortfolioHistory = [];
 let cachedEstimatedPriceHistory = [];
+let cachedPortfolioPerformanceIndex = new Map();
 
 let portfolioChartPeriod = "1m";
 let portfolioChartFrequency = "auto";
@@ -925,201 +926,17 @@ function calculateSummaryPerformance(
             ) * 100
             : null;
 
-    /*
-     * Exemplaires ajoutés après J-N :
-     * exclus du périmètre constant.
-     */
-    const addedAfterTargetIds =
-        new Set();
-
-    filteredHistory
-        .filter(row => {
-            const date =
-                String(row.date)
-                    .slice(0, 10);
-
-            return (
-                date > targetDate &&
-                date <= latestDate
-            );
-        })
-        .forEach(row => {
-
-            const added =
-                Array.isArray(
-                    row.collectionChanges?.added
-                )
-                    ? row.collectionChanges.added
-                    : [];
-
-            added.forEach(card => {
-
-                const id =
-                    card?.id ??
-                    card?.cardId;
-
-                if (
-                    id !== null &&
-                    id !== undefined
-                ) {
-                    addedAfterTargetIds.add(
-                        String(id)
-                    );
-                }
-            });
-        });
-
-    /*
-     * Dernier prix disponible de chaque
-     * exemplaire à la date de départ.
-     */
-    const historicalPricesById =
-        new Map();
-
-    estimatedPriceHistory
-        .filter(row =>
-            row?.cardId !== null &&
-            row?.cardId !== undefined &&
-            row?.date &&
-            String(row.date)
-                .slice(0, 10) >=
-                MODEL_START_DATE &&
-            String(row.date)
-                .slice(0, 10) <=
-                targetDate
-        )
-        .sort((a, b) =>
-            String(a.date)
-                .localeCompare(
-                    String(b.date)
-                )
-        )
-        .forEach(row => {
-
-            historicalPricesById.set(
-                String(row.cardId),
-                row
-            );
-        });
-
-    let previousConstantValue = 0;
-    let currentConstantValue = 0;
-    let comparableCards = 0;
-
-    allCards.forEach(card => {
-
-        const cardId =
-            String(card.id);
-
-        if (
-            addedAfterTargetIds.has(
-                cardId
-            )
-        ) {
-            return;
-        }
-
-        const cardGroup =
-            type === "edition"
-                ? String(
-                    card.edition ||
-                    "Édition inconnue"
-                ).trim()
-                : String(
-                    card.categorie ||
-                    "Non classé"
-                ).trim();
-
-        if (cardGroup !== name) {
-            return;
-        }
-
-        const historicalRow =
-            historicalPricesById.get(
-                cardId
-            );
-
-        if (!historicalRow) {
-            return;
-        }
-
-        let estimatedByCondition =
-            historicalRow
-                .estimatedByCondition;
-
-        if (
-            typeof estimatedByCondition ===
-            "string"
-        ) {
-            try {
-                estimatedByCondition =
-                    JSON.parse(
-                        estimatedByCondition
-                    );
-            } catch {
-                estimatedByCondition = {};
-            }
-        }
-
-        const condition =
-            String(
-                card.etat || "NM"
-            ).toUpperCase();
-
-        const historicalPrice =
-            Number(
-                estimatedByCondition?.[
-                    condition
-                ] ??
-                estimatedByCondition?.NM ??
-                historicalRow
-                    .estimatedConditionPrice ??
-                historicalRow
-                    .estimatedPrice
-            );
-
-        const currentPrice =
-            Number(
-                getEstimatedConditionPrice(
-                    card
-                )
-            );
-
-        if (
-            !Number.isFinite(
-                historicalPrice
-            ) ||
-            !Number.isFinite(
-                currentPrice
-            )
-        ) {
-            return;
-        }
-
-        previousConstantValue +=
-            historicalPrice;
-
-        currentConstantValue +=
-            currentPrice;
-
-        comparableCards += 1;
+    const comparison=PortfolioPerformance.calculate({
+        cards:allCards,history:filteredHistory,index:cachedPortfolioPerformanceIndex,
+        startDate:targetDate,endDate:latestDate,modelStart:MODEL_START_DATE,
+        select:card=>type==="edition"
+            ? String(card.edition||"Édition inconnue").trim()===name
+            : PortfolioPerformance.category(card)===name,
+        totalBefore:previousValues?.[name],totalAfter:currentValues?.[name]
     });
-
-    const constantChange =
-        comparableCards > 0 &&
-        previousConstantValue > 0
-            ? (
-                (
-                    currentConstantValue -
-                    previousConstantValue
-                ) /
-                previousConstantValue
-            ) * 100
-            : null;
-
     return {
         valueChange,
-        constantChange,
+        constantChange:comparison.performance,
         referenceDate: targetDate,
         requestedDays: days,
         actualDays: Math.round((Date.parse(latestDate)-Date.parse(targetDate))/86400000)
@@ -6272,85 +6089,39 @@ function setupPortfolioChartResize(
 // Classement des variations de prix par exemplaire, sur la même période que le graphique.
 let portfolioMoversMode = "eur";
 let portfolioMoversMinPrice = true;
-let portfolioMoversHistoryIndex = new Map();
-
-function buildPortfolioMoversHistoryIndex(rows) {
-    const index = new Map();
-    (Array.isArray(rows) ? rows : []).forEach(row => {
-        if (row?.cardId == null || !row?.date) return;
-        const date = String(row.date).slice(0, 10);
-        if (date < MODEL_START_DATE) return;
-        const key = String(row.cardId);
-        if (!index.has(key)) index.set(key, []);
-        index.get(key).push({ ...row, date });
-    });
-    index.forEach(history => history.sort((a, b) => a.date.localeCompare(b.date)));
-    return index;
-}
-
-function portfolioMoverPrice(row, condition) {
-    if (!row) return null;
-    let byCondition = row.estimatedByCondition;
-    if (typeof byCondition === "string") {
-        try { byCondition = JSON.parse(byCondition); } catch { byCondition = null; }
-    }
-    const raw = byCondition?.[condition] ?? byCondition?.NM ??
-        row.estimatedConditionPrice ?? row.estimatedPrice;
-    if (raw === null || raw === undefined || raw === "") return null;
-    const value = Number(raw);
-    return Number.isFinite(value) && value >= 0 ? value : null;
-}
-
-function portfolioMoverAtOrBefore(history, date) {
-    if (!history?.length) return null;
-    let lo = 0, hi = history.length - 1, found = -1;
-    while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        if (history[mid].date <= date) { found = mid; lo = mid + 1; }
-        else hi = mid - 1;
-    }
-    return found >= 0 ? history[found] : null;
-}
-
-function renderPortfolioMovers(selectedCards, chartHistory) {
+function renderPortfolioMovers(comparison) {
     const up = document.getElementById("portfolio-movers-up");
     const down = document.getElementById("portfolio-movers-down");
     if (!up || !down) return;
-    const dates = chartHistory.filter(row => row?.date);
-    const lastDate = String(dates[dates.length - 1]?.date || "").slice(0, 10);
-    const firstDate = String(dates[0]?.date || "").slice(0, 10);
-    const startDate = getPortfolioPeriodStartDate(dates, portfolioChartPeriod) || firstDate;
     const periodLabel = {"1j":"1J","7j":"7J","14j":"14J","1m":"1M","2m":"2M","3m":"3M","6m":"6M","1y":"1A","2y":"2A","5y":"5A"}[portfolioChartPeriod] || portfolioChartPeriod;
     const periodNode = document.getElementById("portfolio-movers-period");
     if (periodNode) periodNode.textContent = `· ${periodLabel}`;
-    const ranking = [];
-    const seen = new Set();
-    for (const card of selectedCards) {
-        if (card?.id == null || seen.has(String(card.id))) continue;
-        const id = String(card.id);
-        seen.add(id);
-        const history = portfolioMoversHistoryIndex.get(id);
-        if (!history?.length || !startDate || !lastDate) continue;
-        // Pas d'extrapolation: la référence doit disposer d'un prix à la date
-        // de début ou avant, et d'un prix à la fin ou avant.
-        const beforeRow = portfolioMoverAtOrBefore(history, startDate);
-        const afterRow = portfolioMoverAtOrBefore(history, lastDate);
-        if (!beforeRow || !afterRow || afterRow.date <= beforeRow.date) continue;
-        const condition = String(card.etat || "NM").trim().toUpperCase();
-        const before = portfolioMoverPrice(beforeRow, condition);
-        const after = portfolioMoverPrice(afterRow, condition);
-        if (before === null || after === null || before <= 0) continue;
-        if (portfolioMoversMinPrice && before < 1) continue;
-        const delta = after - before;
-        if (Math.abs(delta) < 1e-9) continue;
-        ranking.push({
-            name: String(card.nomCarte || "Carte"),
-            edition: String(card.edition || ""),
-            language: String(card.langue || ""),
-            condition,
-            delta, pct: delta / before * 100
-        });
+    const totals = document.getElementById("portfolio-movers-totals");
+    const warning = document.getElementById("portfolio-movers-warning");
+    if(totals) {
+        totals.textContent=comparison?.comparableCards>0
+            ? `${comparison.comparableCards}/${comparison.currentCards} ex. comparables · Hausses ${formatSignedEuro(comparison.gains)} · Baisses ${formatSignedEuro(comparison.losses)} · Net ${formatSignedEuro(comparison.net)}`
+            : "Aucune comparaison exacte sur la période.";
     }
+    if(warning){
+        const messages=[];
+        if(comparison?.reason==="unreconciled")messages.push(`Écart non réconcilié : ${formatSignedEuro(comparison.residual)} sur la variation (départ ${formatSignedEuro(comparison.baselineResidual)}, arrivée ${formatSignedEuro(comparison.endResidual)}). Périmètre constant indisponible.`);
+        if(comparison?.missingCards>0)messages.push(`${comparison.missingCards} ex. sans prix exact aux deux dates.`);
+        if(comparison?.entered||comparison?.exited)messages.push(`${comparison.entered} entrées · ${comparison.exited} sorties (exclues du calcul).`);
+        warning.textContent=messages.join(" ");
+        warning.hidden=!messages.length;
+    }
+    const grouped=new Map();
+    for(const item of comparison?.contributions||[]){
+        if (portfolioMoversMinPrice&&item.before<1)continue;
+        const card=item.card,name=String(card.nomCarte||"Carte"),edition=String(card.edition||""),condition=String(card.etat||"NM").trim().toUpperCase();
+        const key=JSON.stringify([name,edition,condition,String(card.langue||""),String(card.version||"")].map(v=>v.trim().toLowerCase()));
+        if(!grouped.has(key))grouped.set(key,{name,edition,condition,previous:0,delta:0,count:0,languages:new Set()});
+        const entry=grouped.get(key);
+        entry.previous+=item.before;entry.delta+=item.delta;entry.count++;entry.languages.add(card.langue||"");
+    }
+    const ranking=[...grouped.values()].filter(item=>Math.abs(item.delta)>1e-9)
+        .map(item=>({...item,pct:item.delta/item.previous*100}));
     const metric = portfolioMoversMode === "pct" ? "pct" : "delta";
     const sorted = [...ranking].sort((a, b) => b[metric] - a[metric]);
     const euro = new Intl.NumberFormat("fr-FR", { style:"currency", currency:"EUR", minimumFractionDigits:2, maximumFractionDigits:2 });
@@ -6360,7 +6131,7 @@ function renderPortfolioMovers(selectedCards, chartHistory) {
         if (!rows.length) {
             const empty = document.createElement("div");
             empty.className = "portfolio-movers-empty";
-            empty.textContent = "Pas assez d'historique";
+            empty.textContent = "Aucun mouvement comparable";
             target.appendChild(empty);
             return;
         }
@@ -6369,8 +6140,8 @@ function renderPortfolioMovers(selectedCards, chartHistory) {
             line.className = "portfolio-movers-item";
             const name = document.createElement("span");
             name.className = "portfolio-movers-name";
-            name.textContent = `${item.name}${item.edition ? ` (${item.edition})` : ""} — ${item.condition}`;
-            name.title = [item.name, item.edition, item.condition, item.language].filter(Boolean).join(" · ");
+            name.textContent = `${item.name}${item.edition ? ` (${item.edition})` : ""} — ${item.condition}${item.count>1?` ×${item.count}`:""}`;
+            name.title = [item.name,item.edition,item.condition,...item.languages,`Contribution totale : ${formatSignedEuro(item.delta)}`].filter(Boolean).join(" · ");
             const amount = document.createElement("span");
             amount.className = `portfolio-movers-amount ${direction}`;
             const value = item[metric];
@@ -6379,20 +6150,8 @@ function renderPortfolioMovers(selectedCards, chartHistory) {
             target.appendChild(line);
         });
     }
-    // Une seule entrée par carte, édition et état, indépendamment de la langue.
-    // Le premier résultat du classement est conservé avant la limite de cinq.
-    function uniqueTopFive(rows) {
-        const keys = new Set();
-        return rows.filter(item => {
-            const key = JSON.stringify([item.name, item.edition, item.condition]
-                .map(value => String(value).trim().toLowerCase()));
-            if (keys.has(key)) return false;
-            keys.add(key);
-            return true;
-        }).slice(0, 5);
-    }
-    fill(up, uniqueTopFive(sorted.filter(item => item.delta > 0)), "up");
-    fill(down, uniqueTopFive(sorted.filter(item => item.delta < 0).reverse()), "down");
+    fill(up, sorted.filter(item => item.delta > 0).slice(0,5), "up");
+    fill(down, sorted.filter(item => item.delta < 0).reverse().slice(0,5), "down");
 }
 
 function setupPortfolioMoversControls() {
@@ -6419,13 +6178,9 @@ async function loadPortfolioHistory(historyPromise = null) {
         ? await historyPromise
         : await window.apiAdapter.getPortfolioHistory();
 
-    const portfolioSummary =
-        await window.apiAdapter.getPortfolioSummary();
-
-    const categorySummary =
-        await window.apiAdapter.getCategorySummary();
-
     let estimatedPriceHistory = [];
+    cachedEstimatedPriceHistory = [];
+    cachedPortfolioPerformanceIndex = new Map();
 
     try {
         const response = await fetch(
@@ -6451,7 +6206,7 @@ async function loadPortfolioHistory(historyPromise = null) {
 
         cachedEstimatedPriceHistory =
     estimatedPriceHistory;
-        portfolioMoversHistoryIndex = buildPortfolioMoversHistoryIndex(estimatedPriceHistory);
+        cachedPortfolioPerformanceIndex = PortfolioPerformance.buildIndex(estimatedPriceHistory,MODEL_START_DATE);
 
 
     } catch (error) {
@@ -6512,125 +6267,10 @@ async function loadPortfolioHistory(historyPromise = null) {
     cachedPortfolioHistory =
     filteredHistory;
 
-    const today = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Europe/Paris",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit"
-    }).format(new Date());
-
-    /*
- * Source de vérité pour la valeur totale :
- * portfolio-summary.json généré par le backend.
- *
- * On ne recalcule plus le portefeuille complet
- * à partir de cards.json.
- */
-const backendTotal =
-    Number(
-        portfolioSummary?.estimatedTotalValue
-    );
-
-const currentTotal =
-    Number.isFinite(backendTotal)
-        ? backendTotal
-        : Number(
-            calculateCardsValue(allCards).toFixed(2)
-        );
-
-    const currentCategoryValues = {};
-const currentEditionValues = {};
-const currentCategoryEditionValues = {};
-
-allCards.forEach(card => {
-    const category =
-        String(card.categorie || "Non classé").trim();
-
-    const edition =
-        String(card.edition || "Édition inconnue").trim();
-
-    const value =
-        Number(getEstimatedConditionPrice(card)) || 0;
-
-    currentCategoryValues[category] =
-        (currentCategoryValues[category] || 0) +
-        value;
-
-    currentEditionValues[edition] =
-        (currentEditionValues[edition] || 0) +
-        value;
-
-    if (!currentCategoryEditionValues[category]) {
-        currentCategoryEditionValues[category] = {};
-    }
-
-    currentCategoryEditionValues[category][edition] =
-        (
-            currentCategoryEditionValues[category][edition] ||
-            0
-        ) + value;
-});
-
-Object.keys(currentCategoryValues).forEach(category => {
-    currentCategoryValues[category] = Number(
-        currentCategoryValues[category].toFixed(2)
-    );
-});
-
-Object.keys(currentEditionValues).forEach(edition => {
-    currentEditionValues[edition] = Number(
-        currentEditionValues[edition].toFixed(2)
-    );
-});
-
-Object.values(currentCategoryEditionValues)
-    .forEach(editionValues => {
-        Object.keys(editionValues).forEach(edition => {
-            editionValues[edition] = Number(
-                editionValues[edition].toFixed(2)
-            );
-        });
-    });
-
-    const todayRow = filteredHistory.find(
-        row => row.date === today
-    );
-
-    if (todayRow) {
-    todayRow.totalValue =
-        currentTotal;
-
-    todayRow.categoryValues =
-        currentCategoryValues;
-
-    todayRow.editionValues =
-        currentEditionValues;
-
-    todayRow.categoryEditionValues =
-        currentCategoryEditionValues;
-} else {
-    filteredHistory.push({
-        date: today,
-
-        totalValue:
-            currentTotal,
-
-        categoryValues:
-            currentCategoryValues,
-
-        editionValues:
-            currentEditionValues,
-
-        categoryEditionValues:
-            currentCategoryEditionValues
-    });
-}
-
-    filteredHistory.sort((a, b) =>
-        String(a.date).localeCompare(String(b.date))
-    );
-
     if (!filteredHistory.length) return;
+    // Do not fabricate a new valuation for a day with no published snapshot.
+    const today = filteredHistory[filteredHistory.length-1].date;
+    const currentTotal = Number(filteredHistory[filteredHistory.length-1].totalValue);
 
     renderValueDistribution(
     estimatedPriceHistory
@@ -6730,7 +6370,6 @@ if (freshnessElement) {
     function renderSelectedPortfolioChart() {
         const selectedCards =
             getSelectedPortfolioCards();
-        renderPortfolioMovers(selectedCards, filteredHistory);
 
         const noFilters =
             !selectedPortfolioCategory &&
@@ -6882,7 +6521,7 @@ if (cardMetaElement) {
         const currentValue = noFilters
             ? currentTotal
             : Number(
-                calculateCardsValue(selectedCards).toFixed(2)
+                selectedCards.reduce((sum,c)=>sum+(PortfolioPerformance.price(c,c.etat)||0),0).toFixed(2)
             );
 
         
@@ -7311,360 +6950,23 @@ if (latestHistoryRow?.date) {
 }
 
 
-const calculateFilteredConstantPerformance = (
-    days
-) => {
-
-    selectedConstantAmount = null;
-
-    const latestRow =
-        filteredHistory.length
-            ? filteredHistory[
-                filteredHistory.length - 1
-            ]
-            : null;
-
-    if (!latestRow?.date) {
-        return null;
-    }
-
-    const latestDate =
-        String(latestRow.date)
-            .slice(0, 10);
-
-    const targetDate =
-        shiftIsoDate(
-            latestDate,
-            -days
-        );
-
-    /*
-     * La période complète doit être couverte
-     * par le modèle actuel.
-     */
-    if (targetDate < MODEL_START_DATE) {
-        return null;
-    }
-
-    /*
-     * On exige la date exacte.
-     * Aucun fallback vers une période plus courte.
-     */
-    const targetRow =
-        filteredHistory.find(row =>
-            String(row.date)
-                .slice(0, 10) ===
-            targetDate
-        );
-
-    if (!targetRow) {
-        return null;
-    }
-
-    /*
-     * Copies ajoutées APRÈS la date de départ.
-     *
-     * Elles sont présentes aujourd'hui mais
-     * n'étaient pas présentes au début de la période :
-     * elles doivent donc être exclues du périmètre
-     * constant.
-     */
-    const addedAfterTargetIds =
-        new Set();
-
-    filteredHistory
-        .filter(row =>
-            row.date > targetDate &&
-            row.date <= latestDate
-        )
-        .forEach(row => {
-
-            const added =
-                Array.isArray(
-                    row.collectionChanges?.added
-                )
-                    ? row.collectionChanges.added
-                    : [];
-
-            added.forEach(card => {
-
-                const id =
-                    card?.id ??
-                    card?.cardId;
-
-                if (
-                    id !== null &&
-                    id !== undefined
-                ) {
-                    addedAfterTargetIds.add(
-                        String(id)
-                    );
-                }
-            });
-        });
-
-    /*
-     * Prix connus à la date exacte de départ.
-     *
-     * On conserve pour chaque ID le dernier prix
-     * disponible jusqu'à targetDate.
-     */
-    const historicalPricesById =
-        new Map();
-
-    estimatedPriceHistory
-        .filter(row =>
-            row?.cardId !== null &&
-            row?.cardId !== undefined &&
-            row?.date &&
-            String(row.date)
-                .slice(0, 10) >=
-                MODEL_START_DATE &&
-            String(row.date)
-                .slice(0, 10) <=
-                targetDate
-        )
-        .sort((a, b) =>
-            String(a.date)
-                .localeCompare(
-                    String(b.date)
-                )
-        )
-        .forEach(row => {
-            historicalPricesById.set(
-                String(row.cardId),
-                row
-            );
-        });
-
-    let previousValue = 0;
-    let currentValue = 0;
-    let comparableCards = 0;
-
-    allCards.forEach(card => {
-
-        const cardId =
-            String(card.id);
-
-        /*
-         * Carte entrée dans la collection
-         * pendant la période :
-         * NON comparable.
-         */
-        if (
-            addedAfterTargetIds.has(
-                cardId
-            )
-        ) {
-            return;
-        }
-
-        const category =
-            String(
-                card.categorie ||
-                "Non classé"
-            ).trim();
-
-        const edition =
-            String(
-                card.edition ||
-                "Édition inconnue"
-            ).trim();
-
-        /*
-         * Respect des filtres actuellement
-         * sélectionnés.
-         */
-        if (
-            selectedPortfolioCategory &&
-            category !==
-                selectedPortfolioCategory
-        ) {
-            return;
-        }
-
-        if (
-            selectedPortfolioEdition &&
-            edition !==
-                selectedPortfolioEdition
-        ) {
-            return;
-        }
-
-        if (
-            selectedPortfolioCardKey &&
-            getPortfolioCardKey(card) !==
-                selectedPortfolioCardKey
-        ) {
-            return;
-        }
-
-        const historicalRow =
-            historicalPricesById.get(
-                cardId
-            );
-
-        /*
-         * Aucun prix historique exploitable
-         * à la date de départ :
-         * carte non comparable.
-         */
-        if (!historicalRow) {
-            return;
-        }
-
-        let estimatedByCondition =
-            historicalRow
-                .estimatedByCondition;
-
-        if (
-            typeof estimatedByCondition ===
-            "string"
-        ) {
-            try {
-                estimatedByCondition =
-                    JSON.parse(
-                        estimatedByCondition
-                    );
-            } catch {
-                estimatedByCondition = null;
-            }
-        }
-
-        const condition =
-            String(
-                card.etat || ""
-            ).toUpperCase();
-
-        const previousPrice =
-            Number(
-                estimatedByCondition
-                    ?.[condition] ??
-                estimatedByCondition
-                    ?.NM ??
-                historicalRow
-                    .estimatedConditionPrice ??
-                historicalRow
-                    .estimatedPrice ??
-                0
-            );
-
-        const currentPrice =
-            Number(
-                getEstimatedConditionPrice(
-                    card
-                ) || 0
-            );
-
-        if (
-            previousPrice <= 0 ||
-            currentPrice <= 0
-        ) {
-            return;
-        }
-
-        previousValue +=
-            previousPrice;
-
-        currentValue +=
-            currentPrice;
-
-        comparableCards += 1;
-    });
-
-    if (
-        comparableCards === 0 ||
-        previousValue <= 0
-    ) {
-        return null;
-    }
-
-    selectedConstantAmount =
-    currentValue - previousValue;
-
-return (
-    (
-        currentValue -
-        previousValue
-    ) /
-    previousValue
-) * 100;
-};
-
-/*
- * 2) Variation à base constante
- *    → uniquement les cartes comparables
- *      sur toute la période.
- */
-let selectedConstantChange = null;
-let selectedConstantAmount = null;
-
-if (noFilters) {
-
-    const performance =
-        portfolioSummary
-            ?.performance
-            ?.[performanceKey];
-
-    selectedConstantChange =
-        performance?.performance ??
-        null;
-
-} else if (
-    selectedPortfolioCategory &&
-    !selectedPortfolioEdition &&
-    !selectedPortfolioCardKey
-) {
-
-    /*
-     * Pour une catégorie seule,
-     * on conserve le calcul backend existant.
-     */
-    const categoryRow =
-        Array.isArray(categorySummary)
-            ? categorySummary.find(row =>
-                String(
-                    row.categorie ||
-                    "Non classé"
-                ).trim() ===
-                selectedPortfolioCategory
-            )
-            : null;
-
-    selectedConstantChange =
-        categoryRow?.[performanceKey] ??
-        null;
-
-} else {
-
-    /*
-     * Édition seule,
-     * Catégorie + Édition,
-     * ou carte précise.
-     */
-    selectedConstantChange =
-        calculateFilteredConstantPerformance(
-            performanceDays
-        );
-}
-
-/*
- * Calcul du montant exact à périmètre constant
- * pour toutes les cartes ou une catégorie seule.
- * Le pourcentage existant reste inchangé.
- */
-if (
-    noFilters ||
-    (
-        selectedPortfolioCategory &&
-        !selectedPortfolioEdition &&
-        !selectedPortfolioCardKey
-    )
-) {
-    calculateFilteredConstantPerformance(
-        performanceDays
-    );
-}
+// Use the very same comparison for the rate, euros and card movements.
+const endDate = latestHistoryRow?.date || null;
+const startDate = endDate ? shiftIsoDate(endDate,-performanceDays) : null;
+const startRow = filteredHistory.find(row=>row.date===startDate);
+const inSelection=card=>
+    (!selectedPortfolioCategory||PortfolioPerformance.category(card)===selectedPortfolioCategory) &&
+    (!selectedPortfolioEdition||String(card.edition||"").trim()===selectedPortfolioEdition) &&
+    (!selectedPortfolioCardKey||getPortfolioCardKey(card)===selectedPortfolioCardKey);
+const comparison=PortfolioPerformance.calculate({
+    cards:allCards,history:filteredHistory,index:cachedPortfolioPerformanceIndex,
+    startDate,endDate,modelStart:MODEL_START_DATE,select:inSelection,
+    totalBefore:startRow?getSelectedRowValue(startRow):null,
+    totalAfter:latestHistoryRow?getSelectedRowValue(latestHistoryRow):null
+});
+const selectedConstantChange=comparison.performance;
+const selectedConstantAmount=comparison.change;
+renderPortfolioMovers(comparison);
 
 /*
  * Affichage des deux KPI.
@@ -8305,169 +7607,55 @@ setupPortfolioChartResize(
 renderSelectedPortfolioChart();
 }
 
-const INVESTMENT_PERIOD_FIELDS = [
-    "perf7d",
-    "perf30d",
-    "perf60d",
-    "perf180d",
-    "perf365d"
-];
-
-const INVESTMENT_PERIOD_MIN_COVERAGE = 0.20;
+const INVESTMENT_HORIZONS = PortfolioPerformance.horizons;
+const investmentVisiblePeriods = new Set(["7d","14d","30d"]);
 
 function hasInvestmentPerformanceValue(value) {
-    return (
-        value !== null &&
-        value !== undefined &&
-        value !== "" &&
-        Number.isFinite(Number(value))
-    );
+    return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
 }
 
-function getAvailableInvestmentPeriods(rows) {
-    const totalRows = rows.length;
-
-    if (!totalRows) {
-        return new Set();
+function updateInvestmentPeriodColumns() {
+    investmentVisiblePeriods.add(currentInvestmentSummaryPeriod);
+    for(const element of document.querySelectorAll("[data-investment-period]")){
+        const period=element.dataset.investmentPeriod.slice(4);
+        element.hidden=!investmentVisiblePeriods.has(period);
     }
-
-    const periodDays = {
-        perf7d: 7,
-        perf30d: 30,
-        perf60d: 60,
-        perf180d: 180,
-        perf365d: 365
-    };
-
-    return new Set(
-        INVESTMENT_PERIOD_FIELDS.filter(field => {
-
-            const days = periodDays[field];
-
-            if (!isModelPeriodAvailable(days)) {
-                return false;
-            }
-
-            const availableRows = rows.filter(row =>
-                hasInvestmentPerformanceValue(row[field])
-            ).length;
-
-            return (
-                availableRows / totalRows >=
-                INVESTMENT_PERIOD_MIN_COVERAGE
-            );
-        })
-    );
+    for(const input of document.querySelectorAll("[data-investment-choice]")){
+        const period=input.dataset.investmentChoice;
+        input.checked=investmentVisiblePeriods.has(period);
+        input.disabled=period===currentInvestmentSummaryPeriod;
+    }
 }
-
-function updateInvestmentPeriodColumns(rows) {
-    const availablePeriods =
-        getAvailableInvestmentPeriods(rows);
-
-    document
-        .querySelectorAll("[data-investment-period]")
-        .forEach(element => {
-            const period =
-                element.dataset.investmentPeriod;
-
-            element.hidden =
-                !availablePeriods.has(period);
-        });
-
-    updateInvestmentSummaryPeriodOptions(
-    availablePeriods
-);
-
-    return availablePeriods;
-}
-
-const INVESTMENT_SUMMARY_PERIOD_LABELS = {
-    "7d": "7 jours",
-    "30d": "30 jours",
-    "60d": "60 jours",
-    "180d": "180 jours",
-    "365d": "365 jours"
-};
 
 function getInvestmentSummaryPeriodLabel(period) {
-    return (
-        INVESTMENT_SUMMARY_PERIOD_LABELS[
-            period
-        ] || period
-    );
+    return INVESTMENT_HORIZONS.find(h=>h.period===period)?.label||period;
 }
 
 function setupInvestmentSummaryPeriodSelector() {
-    const select =
-        document.getElementById(
-            "investment-summary-period"
-        );
-
-    if (!select) {
-        return;
-    }
-
-    select.value =
-        currentInvestmentSummaryPeriod;
-
-    select.onchange = () => {
-        currentInvestmentSummaryPeriod =
-            select.value || "7d";
-
+    const select=document.getElementById("investment-summary-period");
+    if(!select)return;
+    select.value=currentInvestmentSummaryPeriod;
+    select.onchange=()=>{
+        currentInvestmentSummaryPeriod=select.value||"7d";
+        currentInvestmentSort="changeLot"+currentInvestmentSummaryPeriod;
+        currentInvestmentDirection="desc";
         renderInvestmentAnalysis();
     };
-}
-
-function updateInvestmentSummaryPeriodOptions(
-    availablePeriods
-) {
-    const select =
-        document.getElementById(
-            "investment-summary-period"
-        );
-
-    if (!select) {
-        return;
-    }
-
-    [...select.options].forEach(option => {
-        const performanceField =
-            `perf${option.value}`;
-
-        option.disabled =
-            !availablePeriods.has(
-                performanceField
-            );
-    });
-
-    const selectedOption =
-        [...select.options].find(
-            option =>
-                option.value ===
-                currentInvestmentSummaryPeriod
-        );
-
-    if (
-        selectedOption &&
-        !selectedOption.disabled
-    ) {
-        select.value =
-            currentInvestmentSummaryPeriod;
-
-        return;
-    }
-
-    const firstAvailableOption =
-        [...select.options].find(
-            option => !option.disabled
-        );
-
-    if (firstAvailableOption) {
-        currentInvestmentSummaryPeriod =
-            firstAvailableOption.value;
-
-        select.value =
-            currentInvestmentSummaryPeriod;
+    for(const input of document.querySelectorAll("[data-investment-choice]")){
+        input.onchange=()=>{
+            const period=input.dataset.investmentChoice;
+            if(input.checked)investmentVisiblePeriods.add(period);
+            else {
+                investmentVisiblePeriods.delete(period);
+                const filter=document.querySelector('[data-filter="changeLot'+period+'"]');
+                if(filter)filter.value="";
+                if(currentInvestmentSort==="changeLot"+period){
+                    currentInvestmentSort="changeLot"+currentInvestmentSummaryPeriod;
+                    currentInvestmentDirection="desc";
+                }
+            }
+            renderInvestmentAnalysis();
+        };
     }
 }
 
@@ -8505,28 +7693,10 @@ function matchesInvestmentFilter(
     key,
     filterValue
 ) {
-    const numericKeys = [
-    "quantity",
-    "currentEstimatedPrice",
-    "lotValue",
-    "perf7d",
-    "perf30d",
-    "perf60d",
-    "perf180d",
-    "perf365d",
-    "changeLot7d",
-    "changeLot30d",
-    "changeLot60d",
-    "changeLot180d",
-    "changeLot365d",
-    "confidence"
-];
-
-    if (numericKeys.includes(key)) {
-        const value =
-    String(key).startsWith("changeLot")
-        ? getInvestmentSortValue(card, key)
-        : card[key];
+    const numericKeys = ["quantity","currentEstimatedPrice","lotValue"];
+    if (numericKeys.includes(key)||/^changeLot\d+d$/.test(key)) {
+        const value = key.startsWith("changeLot")
+            ? getInvestmentSortValue(card,key) : card[key];
 
         /*
          * Une période sans historique ne doit pas
@@ -8655,123 +7825,33 @@ async function loadTopMovers() {
 }
 
 function getInvestmentPeriodChange(card, period) {
-    const currentPrice =
-        Number(card.currentEstimatedPrice);
-
-    const previousPrice =
-        Number(card[`price${period}`]);
-
-    if (
-    !Number.isFinite(currentPrice) ||
-    !Number.isFinite(previousPrice) ||
-    currentPrice < 0 ||
-    previousPrice <= 0
-) {
-    return null;
-}
-
-    const quantity =
-        Math.max(
-            1,
-            Number(card.quantity || 1)
-        );
-
-    const perCard =
-        currentPrice - previousPrice;
-
-    return {
-        perCard,
-        lot: perCard * quantity,
-        quantity
-    };
+    const fields=["change","previousValue","currentValue","comparableCards"];
+    if(!fields.every(field=>hasInvestmentPerformanceValue(card[field+period])))return null;
+    const quantity=Number(card["comparableCards"+period]);
+    const lot=Number(card["change"+period]);
+    const previous=Number(card["previousValue"+period]);
+    const current=Number(card["currentValue"+period]);
+    if(quantity<=0||previous<=0||current<=0)return null;
+    return {quantity,lot,perCard:lot/quantity,previous,current};
 }
 
 function getInvestmentSortValue(card, sortKey) {
-        const periodMatch = String(sortKey || "").match(
-        /^changeLot(7d|30d|60d|180d|365d)$/
-    );
-
-    if (periodMatch && investmentVariationSortMode === "pct") {
-        const performance = card[`perf${periodMatch[1]}`];
-
-        return hasInvestmentPerformanceValue(performance)
-            ? Number(performance)
-            : null;
-    }
-    const lotChangeMatch =
-        String(sortKey || "").match(
-            /^changeLot(7d|30d|60d|180d|365d)$/
-        );
-
-    if (lotChangeMatch) {
-        const period =
-            lotChangeMatch[1];
-
-        const change =
-            getInvestmentPeriodChange(
-                card,
-                period
-            );
-
-        return change
-            ? change.lot
-            : null;
-    }
-
-    return card[sortKey];
+    const match=String(sortKey||"").match(/^changeLot(\d+d)$/);
+    if(!match)return card[sortKey];
+    const change=getInvestmentPeriodChange(card,match[1]);
+    if(!change)return null;
+    return investmentVariationSortMode==="pct" ? (change.lot/change.previous)*100 : change.lot;
 }
 
 function formatInvestmentPeriod(card, period) {
-    const performance =
-        card[`perf${period}`];
-
-    if (
-        performance === null ||
-        performance === undefined
-    ) {
-        return "-";
-    }
-
-    const change =
-        getInvestmentPeriodChange(
-            card,
-            period
-        );
-
-    if (!change) {
-        return formatOptionalPercent(
-            performance
-        );
-    }
-
-    const lotChange =
-        change.quantity > 1
-            ? `
-                <div class="muted">
-                    ${formatSignedEuro(change.lot)}
-                    sur le lot
-                </div>
-            `
-            : "";
-
-    return `
-        <div>
-            <strong>
-                ${formatOptionalPercent(performance)}
-            </strong>
-        </div>
-
-        <div class="muted">
-            ${formatSignedEuro(change.perCard)}
-            ${
-                change.quantity > 1
-                    ? "par carte"
-                    : ""
-            }
-        </div>
-
-        ${lotChange}
-    `;
+    const change=getInvestmentPeriodChange(card,period);
+    if(!change)return "—";
+    const performance=(change.lot/change.previous)*100;
+    const incomplete=change.quantity<Number(card.quantity||1);
+    const unit=change.quantity>1 ? " lot" : "";
+    return `<strong>${formatOptionalPercent(performance)}</strong>
+        <div class="muted investment-lot-delta" title="${formatSignedEuro(change.perCard)} par exemplaire comparable">${formatSignedEuro(change.lot)}${unit}</div>
+        ${incomplete?`<small class="muted">${change.quantity}/${card.quantity} ex.</small>`:""}`;
 }
 
 function getInvestmentCardLabel(card) {
@@ -8789,183 +7869,22 @@ function getInvestmentCardLabel(card) {
         .join(" · ");
 }
 
-function calculateInvestmentSummary(
-    rows,
-    period
-) {
-    const analyzedValue = rows.reduce(
-        (total, card) =>
-            total +
-            Number(card.lotValue || 0),
-        0
-    );
-
-    const periodDays =
-    Number(
-        String(period)
-            .replace("d", "")
-    );
-
-if (
-    !Number.isFinite(periodDays) ||
-    !isModelPeriodAvailable(periodDays)
-) {
-    return {
-        analyzedValue,
-        rowsCount: rows.length,
-
-        rowsWithHistoryCount: 0,
-
-        periodChange: null,
-        periodPerformance: null,
-
-        positiveCount: 0,
-        negativeCount: 0,
-        stableCount: 0,
-        coveragePct: 0,
-
-        topContributions: [],
-        worstContributions: []
-    };
-}
-
-    const rowsWithHistory = rows
-        .map(card => ({
-            card,
-
-            change:
-                getInvestmentPeriodChange(
-                    card,
-                    period
-                )
-        }))
-        .filter(row =>
-            row.change !== null &&
-            Number.isFinite(
-                Number(row.change.lot)
-            )
-        );
-
-    const currentPeriodValue =
-        rowsWithHistory.reduce(
-            (total, row) => {
-                const currentPrice =
-                    Number(
-                        row.card
-                            .currentEstimatedPrice
-                    );
-
-                return (
-                    total +
-                    currentPrice *
-                        row.change.quantity
-                );
-            },
-            0
-        );
-
-    const previousPeriodValue =
-        rowsWithHistory.reduce(
-            (total, row) => {
-                const previousPrice =
-                    Number(
-                        row.card[
-                            `price${period}`
-                        ]
-                    );
-
-                return (
-                    total +
-                    previousPrice *
-                        row.change.quantity
-                );
-            },
-            0
-        );
-
-    const periodChange =
-        rowsWithHistory.length
-            ? currentPeriodValue -
-                previousPeriodValue
-            : null;
-
-    const periodPerformance =
-        previousPeriodValue > 0
-            ? (
-                periodChange /
-                previousPeriodValue
-            ) * 100
-            : null;
-
-    const topContributions = [
-    ...rowsWithHistory
-]
-    .filter(row =>
-        row.change.perCard > 0
-    )
-    .sort(
-        (a, b) =>
-            b.change.perCard -
-            a.change.perCard
-    )
-    .slice(0, 10);
-
-const worstContributions = [
-    ...rowsWithHistory
-]
-    .filter(row =>
-        row.change.perCard < 0
-    )
-    .sort(
-        (a, b) =>
-            a.change.perCard -
-            b.change.perCard
-    )
-    .slice(0, 10);
-
-    const positiveCount =
-    rowsWithHistory.filter(
-        row => row.change.lot > 0
-    ).length;
-
-const negativeCount =
-    rowsWithHistory.filter(
-        row => row.change.lot < 0
-    ).length;
-
-const stableCount =
-    rowsWithHistory.filter(
-        row =>
-            Math.abs(row.change.lot) <
-            0.005
-    ).length;
-
-const coveragePct =
-    rows.length > 0
-        ? (
-            rowsWithHistory.length /
-            rows.length
-        ) * 100
-        : 0;
-
-    return {
-    analyzedValue,
-    rowsCount: rows.length,
-
-    rowsWithHistoryCount:
-        rowsWithHistory.length,
-
-    periodChange,
-    periodPerformance,
-
-    positiveCount,
-    negativeCount,
-    stableCount,
-    coveragePct,
-
-    topContributions,
-    worstContributions
-};
+function calculateInvestmentSummary(rows,period) {
+    const analyzedValue=rows.reduce((total,card)=>total+Number(card.lotValue||0),0);
+    const rowsWithHistory=rows.map(card=>({card,change:getInvestmentPeriodChange(card,period)})).filter(row=>row.change!==null);
+    const totalCards=rows.reduce((sum,card)=>sum+Number(card.quantity||1),0);
+    const comparableCards=rowsWithHistory.reduce((sum,row)=>sum+row.change.quantity,0);
+    const previous=rowsWithHistory.reduce((sum,row)=>sum+row.change.previous,0);
+    const periodChange=rowsWithHistory.length?Math.round(rowsWithHistory.reduce((sum,row)=>sum+row.change.lot,0)*100)/100:null;
+    const periodPerformance=previous>0?periodChange/previous*100:null;
+    const positive=rowsWithHistory.filter(row=>row.change.lot>0);
+    const negative=rowsWithHistory.filter(row=>row.change.lot<0);
+    return {analyzedValue,rowsCount:rows.length,rowsWithHistoryCount:rowsWithHistory.length,
+        totalCards,comparableCards,periodChange,periodPerformance,
+        positiveCount:positive.length,negativeCount:negative.length,stableCount:rowsWithHistory.length-positive.length-negative.length,
+        coveragePct:totalCards?comparableCards/totalCards*100:0,
+        topContributions:positive.sort((a,b)=>b.change.lot-a.change.lot).slice(0,10),
+        worstContributions:negative.sort((a,b)=>a.change.lot-b.change.lot).slice(0,10)};
 }
 
 function setInvestmentSummaryValue(
@@ -9017,12 +7936,7 @@ function renderInvestmentRanking(
                 card.edition,
                 card.langue,
                 card.etat,
-                `Qté ${Math.max(
-                    1,
-                    Number(
-                        card.quantity || 1
-                    )
-                )}`
+                `Qté ${row.change.quantity}${row.change.quantity<Number(card.quantity||1)?"/"+card.quantity:""}`
             ]
                 .filter(Boolean)
                 .join(" · ");
@@ -9047,9 +7961,7 @@ function renderInvestmentRanking(
                     </div>
 
                     <div class="${changeClass}">
-                        ${formatSignedEuro(
-    row.change.perCard
-)}
+                        ${formatSignedEuro(row.change.lot)}
                     </div>
                 </div>
             `;
@@ -9158,11 +8070,7 @@ const coverageDetailElement =
                 summary.rowsCount > 1
                     ? "s"
                     : ""
-            } affiché${
-                summary.rowsCount > 1
-                    ? "s"
-                    : ""
-            }`;
+            } dans la sélection`;
     }
 
     if (performanceLabelElement) {
@@ -9232,12 +8140,12 @@ if (directionDetailElement) {
 
 setInvestmentSummaryValue(
     coverageElement,
-    `0 / ${summary.rowsCount}`
+    `0 / ${summary.totalCards} ex.`
 );
 
 if (coverageDetailElement) {
     coverageDetailElement.textContent =
-        "0,0 % des lots affichés";
+        "Aucun exemplaire comparable";
 }
 
         return;
@@ -9287,7 +8195,7 @@ if (directionDetailElement) {
 
 setInvestmentSummaryValue(
     coverageElement,
-    `${summary.rowsWithHistoryCount} / ${summary.rowsCount}`
+    `${summary.comparableCards} / ${summary.totalCards} ex.`
 );
 
 if (coverageDetailElement) {
@@ -9298,7 +8206,7 @@ if (coverageDetailElement) {
                 minimumFractionDigits: 1,
                 maximumFractionDigits: 1
             }
-        )} % des lots affichés`;
+        )} % des exemplaires · ${summary.rowsWithHistoryCount}/${summary.rowsCount} lots`;
 }
 
     renderInvestmentRanking(
@@ -9318,10 +8226,16 @@ function renderInvestmentAnalysis() {
     const tbody = document.getElementById("investment-analysis-body");
     if (!tbody) return;
 
-    const availablePeriods =
-    getAvailableInvestmentPeriods(
-        allInvestmentAnalysis
-    );
+    updateInvestmentPeriodColumns();
+    for(const input of document.querySelectorAll("[data-filter^='changeLot']")){
+        input.placeholder=investmentVariationSortMode==="pct"?"Var. %":"Gain € lot";
+        input.title=investmentVariationSortMode==="pct"?"Filtrer la variation en %":"Filtrer la variation totale en euros";
+    }
+    const visibleHorizons=INVESTMENT_HORIZONS.filter(h=>investmentVisiblePeriods.has(h.period));
+    const note=document.getElementById("investment-data-note");
+    if(note)note.textContent=allInvestmentAnalysis.length&&!allInvestmentAnalysis.some(c=>Object.hasOwn(c,"asOf"))
+        ?"Ancien export : lancer la mise à jour quotidienne complète pour les nouvelles performances."
+        :`Variations des exemplaires comparables · — = historique indisponible · 1M = 30 j${allInvestmentAnalysis[0]?.asOf?" · valorisation "+allInvestmentAnalysis[0].asOf:""}.`;
 
     const filteredRows =
     getFilteredInvestmentRows();
@@ -9365,7 +8279,7 @@ if (status) {
 
 
 const rankingSortKey =
-    /^changeLot(7d|30d|60d|180d|365d)$/.test(currentInvestmentSort)
+    /^changeLot\d+d$/.test(currentInvestmentSort)
         ? currentInvestmentSort
         : `changeLot${currentInvestmentSummaryPeriod}`;
 
@@ -9431,26 +8345,13 @@ const seenInvestmentIds =
 const displayedRows =
     investmentShowAll
         ? sortedRows
-        : limitedRows.sort((a, b) => compareValues(
+        : !rankingRows.length ? sortedRows.slice(0,2*INVESTMENT_TOP_BOTTOM_LIMIT) : limitedRows.sort((a, b) => compareValues(
             getInvestmentSortValue(a, currentInvestmentSort),
             getInvestmentSortValue(b, currentInvestmentSort),
             currentInvestmentDirection
         ));
 
-    tbody.innerHTML = "";
-
-    displayedRows.forEach(card => {
-
-
-        const scryfallUrl =
-            card.scryfallUri ||
-            (
-                card.scryfallId
-                    ? `https://scryfall.com/card/${card.scryfallId}`
-                    : null
-            );
-
-        tbody.innerHTML += `
+    tbody.innerHTML = displayedRows.map(card => `
             <tr
                 onclick="showInvestmentDetails(${card.id})"
                 class="${
@@ -9477,64 +8378,9 @@ const displayedRows =
                     <strong>${formatEuro(card.lotValue)}</strong>
                 </td>
 
-                ${availablePeriods.has("perf7d") ? `
-    <td class="${performanceClass(card.perf7d)}">
-        ${formatInvestmentPeriod(card, "7d")}
-    </td>
-` : ""}
-
-${availablePeriods.has("perf30d") ? `
-    <td class="${performanceClass(card.perf30d)}">
-        ${formatInvestmentPeriod(card, "30d")}
-    </td>
-` : ""}
-
-${availablePeriods.has("perf60d") ? `
-    <td class="${performanceClass(card.perf60d)}">
-        ${formatInvestmentPeriod(card, "60d")}
-    </td>
-` : ""}
-
-${availablePeriods.has("perf180d") ? `
-    <td class="${performanceClass(card.perf180d)}">
-        ${formatInvestmentPeriod(card, "180d")}
-    </td>
-` : ""}
-
-${availablePeriods.has("perf365d") ? `
-    <td class="${performanceClass(card.perf365d)}">
-        ${formatInvestmentPeriod(card, "365d")}
-    </td>
-` : ""}
-
-                <td>
-                    ${
-                        card.confidence !== null &&
-                        card.confidence !== undefined
-                            ? `${Number(card.confidence).toFixed(0)} %`
-                            : "-"
-                    }
-                </td>
-
-                <td class="links">
-                    ${
-                        scryfallUrl
-                            ? `
-                                <a
-                                    href="${escapeHtml(scryfallUrl)}"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onclick="event.stopPropagation()"
-                                >
-                                    Scryfall
-                                </a>
-                            `
-                            : "-"
-                    }
-                </td>
+                ${visibleHorizons.map(h=>`<td class="${performanceClass(card["perf"+h.period])}">${formatInvestmentPeriod(card,h.period)}</td>`).join("")}
             </tr>
-        `;
-    });
+        `).join("");
 
     const toggleButton =
     document.getElementById(
@@ -9582,8 +8428,7 @@ if (status) {
         status.textContent =
             `${displayedRows.length} cartes affichées sur ` +
             `${filteredRows.length} — ` +
-            `Top ${Math.min(100, topRows.length)} + ` +
-            `Flop ${Math.min(100, bottomRows.length)} — ` +
+            (rankingRows.length ? `Top ${Math.min(100, topRows.length)} + Flop ${Math.min(100, bottomRows.length)} — ` : "Historique insuffisant — ") +
             `${getInvestmentSummaryPeriodLabel(
                 currentInvestmentSummaryPeriod
             )}`;
@@ -9722,66 +8567,7 @@ async function showInvestmentDetails(cardId) {
 
             <p>
     <strong>Performance :</strong><br>
-
-    7j :
-    <span class="${performanceClass(
-        isModelPeriodAvailable(7)
-            ? investmentCard.perf7d
-            : null
-    )}">
-        ${formatModelPerformance(
-            investmentCard.perf7d,
-            7
-        )}
-    </span><br>
-
-    30j :
-    <span class="${performanceClass(
-        isModelPeriodAvailable(30)
-            ? investmentCard.perf30d
-            : null
-    )}">
-        ${formatModelPerformance(
-            investmentCard.perf30d,
-            30
-        )}
-    </span><br>
-
-    60j :
-    <span class="${performanceClass(
-        isModelPeriodAvailable(60)
-            ? investmentCard.perf60d
-            : null
-    )}">
-        ${formatModelPerformance(
-            investmentCard.perf60d,
-            60
-        )}
-    </span><br>
-
-    180j :
-    <span class="${performanceClass(
-        isModelPeriodAvailable(180)
-            ? investmentCard.perf180d
-            : null
-    )}">
-        ${formatModelPerformance(
-            investmentCard.perf180d,
-            180
-        )}
-    </span><br>
-
-    365j :
-    <span class="${performanceClass(
-        isModelPeriodAvailable(365)
-            ? investmentCard.perf365d
-            : null
-    )}">
-        ${formatModelPerformance(
-            investmentCard.perf365d,
-            365
-        )}
-    </span>
+    ${INVESTMENT_HORIZONS.map(h=>`<span class="${performanceClass(investmentCard["perf"+h.period])}">${h.label} : ${getInvestmentPeriodChange(investmentCard,h.period)?formatOptionalPercent(investmentCard["perf"+h.period]):"—"}</span><br>`).join("")}
 </p>
 
             <hr>

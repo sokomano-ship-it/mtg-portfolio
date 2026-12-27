@@ -4,12 +4,13 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const vm=require("node:vm");
+const PortfolioPerformance=require("../../frontend/portfolio-performance");
 const code=fs.readFileSync(path.join(__dirname,"../../frontend/script.js"),"utf8");
 const snippet=code.slice(code.indexOf("function calculateSummaryPerformance("),code.indexOf("async function loadCategorySummary("));
 function fixture(dates){
   const cachedPortfolioHistory=dates.map(([date,value])=>({date,categoryValues:{A:value},editionValues:{Unlimited:value}}));
   const cachedEstimatedPriceHistory=dates.map(([date,value])=>({date,cardId:1,estimatedConditionPrice:value}));
-  const ctx=vm.createContext({cachedPortfolioHistory,cachedEstimatedPriceHistory,MODEL_START_DATE:"2026-09-13",allCards:[{id:1,categorie:"A",edition:"Unlimited",etat:"NM",estimatedPrice:110}],
+  const ctx=vm.createContext({PortfolioPerformance,cachedPortfolioPerformanceIndex:PortfolioPerformance.buildIndex(cachedEstimatedPriceHistory),cachedPortfolioHistory,cachedEstimatedPriceHistory,MODEL_START_DATE:"2026-09-13",allCards:[{id:1,categorie:"A",edition:"Unlimited",etat:"NM",estimatedPrice:110}],
     getEstimatedConditionPrice:c=>c.estimatedPrice,shiftIsoDate:(date,delta)=>new Date(Date.parse(date)+delta*86400000).toISOString().slice(0,10)});
   vm.runInContext(snippet,ctx);
   return (days,type="category",name="A")=>vm.runInContext(`calculateSummaryPerformance(${days},${JSON.stringify(type)},${JSON.stringify(name)})`,ctx);

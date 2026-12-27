@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>MTG Portfolio</title>
-    <link rel="stylesheet" href="style.css?v=20261227-stock-signals-v3">
+    <link rel="stylesheet" href="style.css?v=20261227-investment">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
 /* Top 5 — styles existants, panneau fusionné via style.css */
@@ -310,6 +310,8 @@
         </div>
       </div>
       <label class="portfolio-movers-minimum"><input id="portfolio-movers-minimum" type="checkbox" checked> Prix initial ≥ 1 €</label>
+      <div id="portfolio-movers-totals" style="font-size:0.76em;margin:4px 0;color:#a8bed7" aria-live="polite"></div>
+      <div id="portfolio-movers-warning" style="font-size:0.76em;margin:4px 0;color:#fbbf24" hidden></div>
       <div class="portfolio-movers-columns">
         <div><div class="portfolio-movers-label up">↗ Hausses</div><div id="portfolio-movers-up" class="portfolio-movers-list">—</div></div>
         <div><div class="portfolio-movers-label down">↘ Baisses</div><div id="portfolio-movers-down" class="portfolio-movers-list">—</div></div>
@@ -577,11 +579,22 @@
         </span>
 
         <select id="investment-summary-period">
-            <option value="7d">7 jours</option>
-            <option value="30d">30 jours</option>
-            <option value="60d">60 jours</option>
-            <option value="180d">180 jours</option>
-            <option value="365d">365 jours</option>
+            <option value="1d">1j</option>
+            <option value="7d">7j</option>
+            <option value="14d">14j</option>
+            <option value="30d">1M</option>
+            <option value="60d">2M</option>
+            <option value="90d">3M</option>
+            <option value="120d">4M</option>
+            <option value="150d">5M</option>
+            <option value="180d">6M</option>
+            <option value="270d">9M</option>
+            <option value="365d">1A</option>
+            <option value="548d">1,5A</option>
+            <option value="730d">2A</option>
+            <option value="1095d">3A</option>
+            <option value="1460d">4A</option>
+            <option value="1825d">5A</option>
         </select>
     </div>
 </div>
@@ -698,9 +711,32 @@
     >
         Afficher toutes les cartes
     </button>
+    <details id="investment-period-picker">
+        <summary>Colonnes de période</summary>
+        <div class="investment-period-options">
+            <label><input type="checkbox" data-investment-choice="1d" > 1j</label>
+            <label><input type="checkbox" data-investment-choice="7d" checked> 7j</label>
+            <label><input type="checkbox" data-investment-choice="14d" checked> 14j</label>
+            <label><input type="checkbox" data-investment-choice="30d" checked> 1M</label>
+            <label><input type="checkbox" data-investment-choice="60d" > 2M</label>
+            <label><input type="checkbox" data-investment-choice="90d" > 3M</label>
+            <label><input type="checkbox" data-investment-choice="120d" > 4M</label>
+            <label><input type="checkbox" data-investment-choice="150d" > 5M</label>
+            <label><input type="checkbox" data-investment-choice="180d" > 6M</label>
+            <label><input type="checkbox" data-investment-choice="270d" > 9M</label>
+            <label><input type="checkbox" data-investment-choice="365d" > 1A</label>
+            <label><input type="checkbox" data-investment-choice="548d" > 1,5A</label>
+            <label><input type="checkbox" data-investment-choice="730d" > 2A</label>
+            <label><input type="checkbox" data-investment-choice="1095d" > 3A</label>
+            <label><input type="checkbox" data-investment-choice="1460d" > 4A</label>
+            <label><input type="checkbox" data-investment-choice="1825d" > 5A</label>
+        </div>
+    </details>
+    <small id="investment-data-note" class="muted" aria-live="polite"></small>
+
 </div>
 
-<div class="table-wrapper">
+<div class="table-wrapper investment-table-wrapper">
 
             <table>
 
@@ -726,52 +762,23 @@
                             Valeur lot
                         </th>
 
-                        <th
-    class="sortable investment-period-column"
-    data-sort="changeLot7d"
-    data-investment-period="perf7d"
->
-    7j
-</th>
-
-<th
-    class="sortable investment-period-column"
-    data-sort="changeLot30d"
-    data-investment-period="perf30d"
->
-    30j
-</th>
-
-<th
-    class="sortable investment-period-column"
-    data-sort="changeLot60d"
-    data-investment-period="perf60d"
->
-    60j
-</th>
-
-<th
-    class="sortable investment-period-column"
-    data-sort="changeLot180d"
-    data-investment-period="perf180d"
->
-    180j
-</th>
-
-<th
-    class="sortable investment-period-column"
-    data-sort="changeLot365d"
-    data-investment-period="perf365d"
->
-    365j
-</th>
-
-                        <th class="sortable" data-sort="confidence">
-                            Confiance
-                        </th>
-                        <th>Lien</th>
-
-                    </tr>
+                        <th class="sortable investment-period-column" data-sort="changeLot1d" data-investment-period="perf1d">1j</th>
+<th class="sortable investment-period-column" data-sort="changeLot7d" data-investment-period="perf7d">7j</th>
+<th class="sortable investment-period-column" data-sort="changeLot14d" data-investment-period="perf14d">14j</th>
+<th class="sortable investment-period-column" data-sort="changeLot30d" data-investment-period="perf30d">1M</th>
+<th class="sortable investment-period-column" data-sort="changeLot60d" data-investment-period="perf60d">2M</th>
+<th class="sortable investment-period-column" data-sort="changeLot90d" data-investment-period="perf90d">3M</th>
+<th class="sortable investment-period-column" data-sort="changeLot120d" data-investment-period="perf120d">4M</th>
+<th class="sortable investment-period-column" data-sort="changeLot150d" data-investment-period="perf150d">5M</th>
+<th class="sortable investment-period-column" data-sort="changeLot180d" data-investment-period="perf180d">6M</th>
+<th class="sortable investment-period-column" data-sort="changeLot270d" data-investment-period="perf270d">9M</th>
+<th class="sortable investment-period-column" data-sort="changeLot365d" data-investment-period="perf365d">1A</th>
+<th class="sortable investment-period-column" data-sort="changeLot548d" data-investment-period="perf548d">1,5A</th>
+<th class="sortable investment-period-column" data-sort="changeLot730d" data-investment-period="perf730d">2A</th>
+<th class="sortable investment-period-column" data-sort="changeLot1095d" data-investment-period="perf1095d">3A</th>
+<th class="sortable investment-period-column" data-sort="changeLot1460d" data-investment-period="perf1460d">4A</th>
+<th class="sortable investment-period-column" data-sort="changeLot1825d" data-investment-period="perf1825d">5A</th>
+</tr>
 
                     <tr class="collection-filter-row investment-filter-row">
     <th>
@@ -833,61 +840,22 @@
         >
     </th>
 
-    <th data-investment-period="perf7d">
-    <input
-        class="collection-filter investment-filter"
-        data-filter="changeLot7d"
-placeholder="Gain lot >=5"
-        inputmode="decimal"
-    >
-</th>
-
-<th data-investment-period="perf30d">
-    <input
-        class="collection-filter investment-filter"
-        data-filter="changeLot30d"
-placeholder="Gain lot >=5"
-        inputmode="decimal"
-    >
-</th>
-
-<th data-investment-period="perf60d">
-    <input
-        class="collection-filter investment-filter"
-             data-filter="changeLot60d"
-placeholder="Gain lot >=5"
-        inputmode="decimal"
-    >
-</th>
-
-<th data-investment-period="perf180d">
-    <input
-        class="collection-filter investment-filter"
-        data-filter="changeLot180d"
-        placeholder="Gain lot >=5"
-        inputmode="decimal"
-    >
-</th>
-
-<th data-investment-period="perf365d">
-    <input
-        class="collection-filter investment-filter"
-        data-filter="changeLot365d"
-        placeholder="Gain lot >=5"
-        inputmode="decimal"
-    >
-</th>
-
-    <th>
-        <input
-            class="collection-filter investment-filter"
-            data-filter="confidence"
-            placeholder="Confiance min."
-            inputmode="decimal"
-        >
-    </th>
-
-    <th></th>
+    <th data-investment-period="perf1d"><input class="collection-filter investment-filter" data-filter="changeLot1d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf7d"><input class="collection-filter investment-filter" data-filter="changeLot7d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf14d"><input class="collection-filter investment-filter" data-filter="changeLot14d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf30d"><input class="collection-filter investment-filter" data-filter="changeLot30d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf60d"><input class="collection-filter investment-filter" data-filter="changeLot60d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf90d"><input class="collection-filter investment-filter" data-filter="changeLot90d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf120d"><input class="collection-filter investment-filter" data-filter="changeLot120d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf150d"><input class="collection-filter investment-filter" data-filter="changeLot150d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf180d"><input class="collection-filter investment-filter" data-filter="changeLot180d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf270d"><input class="collection-filter investment-filter" data-filter="changeLot270d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf365d"><input class="collection-filter investment-filter" data-filter="changeLot365d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf548d"><input class="collection-filter investment-filter" data-filter="changeLot548d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf730d"><input class="collection-filter investment-filter" data-filter="changeLot730d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf1095d"><input class="collection-filter investment-filter" data-filter="changeLot1095d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf1460d"><input class="collection-filter investment-filter" data-filter="changeLot1460d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
+<th data-investment-period="perf1825d"><input class="collection-filter investment-filter" data-filter="changeLot1825d" placeholder="Gain lot" title="Filtrer la variation du lot" inputmode="decimal"></th>
 </tr>
 
                 </thead>
@@ -1468,7 +1436,8 @@ placeholder="Gain lot >=5"
 </div>
 
 <script src="api-adapter.js"></script>
-<script src="script.js?v=20261223-radar-compact"></script>
+<script src="portfolio-performance.js?v=20261227"></script>
+<script src="script.js?v=20261227-portfolio-reconciliation"></script>
 <script src="radar-backtest.js"></script>
 <script src="radar-catchup.js?v=20261227-stock-signals-v3"></script>
 
