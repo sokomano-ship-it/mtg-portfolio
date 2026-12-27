@@ -65,9 +65,9 @@ function cardKey(card) {
     ].join("|");
 }
 
-// The trainer retains apostrophes in its keys. Use its exact key only
-// for the new variant calibration (Mishra's Factory, etc.); leave the
-// legacy lookup for ordinary cards and FWB/FBB/Italian models unchanged.
+// The trainer retains apostrophes in its keys. Use its exact key for
+// verified variant and followed-only standard calibration; leave the
+// legacy lookup for all previously existing models unchanged.
 const modelByCardCache=new WeakMap(), variantKeyCache=new WeakMap();
 function cachedVariantKey(card){
     if(!variantKeyCache.has(card))variantKeyCache.set(card,variantModelKey(card));
@@ -77,7 +77,8 @@ function getPricingModel(card) {
     if(modelByCardCache.has(card))return modelByCardCache.get(card);
     const models=readPricingModels();
     const variant=models[cachedVariantKey(card)];
-    const model=variant?.variantCalibration?variant:models[cardKey(card)];
+    const model=(variant?.variantCalibration || variant?.trackedStandardCalibration)
+        ? variant : models[cardKey(card)];
     modelByCardCache.set(card,model);
     return model;
 }

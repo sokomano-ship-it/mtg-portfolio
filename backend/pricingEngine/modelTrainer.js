@@ -6,6 +6,7 @@ const { italianParent, trainItalianModel, isExactReference } = require("./italia
 const { readItalianState, writeItalianState } = require("./italianPricingState");
 const { inspectVariant } = require("./variantIdentity");
 const { key:variantModelKey, buildVariantAnchors, trainVariantCalibration, verifiedCurrentQuote } = require("./variantCalibration");
+const { verifiedTrackedStandardQuote, buildTrackedStandardAnchors, MAX_ANCHOR_AGE_DAYS } = require("./trackedStandardCalibration");
 const SNAPSHOT_PATH = path.join(__dirname, "..", "..", "frontend", "data", "price-history-snapshots.json");
 
 const OBS_PATH = path.join(__dirname, "..", "data", "marketObservations.json");
@@ -488,7 +489,8 @@ function buildHistoricalAnchorsByCard(rows) {
 function findHistoricalAnchor(
   historicalAnchorsByCard,
   card,
-  observationDate
+  observationDate,
+  maxAgeDays = Infinity
 ) {
   const normalizedDate =
     normalizeDate(observationDate);
@@ -513,9 +515,10 @@ function findHistoricalAnchor(
     if (
       anchors[index].date <= normalizedDate
     ) {
-      return Number(
+      const age = (Date.parse(normalizedDate) - Date.parse(anchors[index].date)) / 86400000;
+      return (maxAgeDays === Infinity || age <= maxAgeDays) ? Number(
         anchors[index].anchor || 0
-      );
+      ) : 0;
     }
   }
 
@@ -851,7 +854,8 @@ function trainStandardModel(
   observations,
   currentAnchor,
   historicalAnchorsByCard,
-  previousModel = null
+  previousModel = null,
+  maxAnchorAgeDays = Infinity
 ) {
   const cardObs = observationsForCard(card, observations);
   const byCondition = {};
@@ -875,7 +879,8 @@ function trainStandardModel(
         const historicalAnchor = findHistoricalAnchor(
   historicalAnchorsByCard,
   card,
-  date
+  date,
+  maxAnchorAgeDays
 );
 
 
@@ -1314,8 +1319,9 @@ console.log(
 
   const observations =
     readJson(OBS_PATH, []);
+  const priceSnapshots = readJson(SNAPSHOT_PATH,[]);
   const variantAnchors = buildVariantAnchors({
-    snapshots:readJson(SNAPSHOT_PATH,[]),
+    snapshots:priceSnapshots,
     directQuotes:await getVerifiedVariantMarketPrices(),
     trackedCards,
     today:currentDateKey()
@@ -1447,7 +1453,7 @@ console.log(
   );
 });
 
-// Followed Italian cards not yet owned must receive the same protection.
+// Followed Italian cards and variants retain their existing handling.
 for (const card of trackedCards) {
   const key=cardKey(card);
   if (italianParent(card) && !models[key]) {
@@ -1456,6 +1462,41 @@ for (const card of trackedCards) {
     models[variantModelKey(card)||key]=trainVariant(card,true);
   }
 }
+
+// Ordinary followed-only cards previously never reached trainStandardModel.
+// Keep the global training population and all owned/special models unchanged.
+const trackedStandardAnchors = buildTrackedStandardAnchors(trackedCards, priceSnapshots, currentDateKey());
+const trackedObservationsByKey = new Map();
+for (const obs of observations) {
+  const k=cardKey(obs);
+  if(!trackedStandardAnchors.has(k))continue;
+  if(!trackedObservationsByKey.has(k))trackedObservationsByKey.set(k,[]);
+  trackedObservationsByKey.get(k).push(obs);
+}
+let trainedTrackedStandard = 0;
+for (const card of trackedCards) {
+  const k=cardKey(card);
+  if(models[k] || models[variantModelKey(card)] || italianParent(card))continue;
+  const quote=verifiedTrackedStandardQuote(card);
+  if(!quote || quote.date>currentDateKey())continue;
+  const ownObservations=(trackedObservationsByKey.get(k)||[]).filter(obs=>{
+    const d=normalizeDate(obs.observationDate||obs.date||obs.createdAt);
+    return d && d<=currentDateKey();
+  });
+  const model=trainStandardModel(card,ownObservations,quote.anchor,
+    trackedStandardAnchors,null,MAX_ANCHOR_AGE_DAYS);
+  // No usable historic pair: retain the existing untrained fallback rather
+  // than invent a ratio or reuse a possibly misidentified previous model.
+  if(!Object.values(model.byCondition).some(c=>c.historicalRatioCount>0))continue;
+  model.trackedStandardCalibration={
+    productId:quote.productId,
+    verifiedQuoteCount:(trackedStandardAnchors.get(k)||[]).length,
+    maxAnchorAgeDays:MAX_ANCHOR_AGE_DAYS
+  };
+  models[k]=model;
+  trainedTrackedStandard++;
+}
+console.log("Cartes suivies ordinaires calibrées sur cotation propre :",trainedTrackedStandard);
 
 models.__globalConditionModel =
   trainGlobalConditionModel(

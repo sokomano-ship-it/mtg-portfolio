@@ -5,6 +5,7 @@ const db = require("./database");
 const turso = require("./turso");
 const { inspectVariant } = require("./pricingEngine/variantIdentity");
 const { verifiedCurrentQuote } = require("./pricingEngine/variantCalibration");
+const { key:standardKey, verifiedTrackedStandardQuote, previousPublishedQuote } = require("./pricingEngine/trackedStandardCalibration");
 
 const outputDir = path.join(
     __dirname,
@@ -329,14 +330,32 @@ async function main() {
                 c.edition
         `);
 
-    // Owned and followed variants both need exact-product anchors on
-    // the actual quote date. They use the existing snapshot table, no schema
-    // change. Tracked nonvariants retain the existing export path.
+    // Existing variant archive is unchanged. Extend it to ordinary
+    // followed-only printings with per-quote product provenance.
     const trackedPath=path.join(__dirname,"data","trackedMarketCards.json");
     const tracked=fs.existsSync(trackedPath)?JSON.parse(fs.readFileSync(trackedPath,"utf8")):[];
+    const watchlistPath=path.join(outputDir,"watchlist.json");
+    let published=[];
+    // Optional transition evidence only: an unavailable old export must
+    // never prevent the regular daily snapshot or training.
+    try {
+        const payload=fs.existsSync(watchlistPath)?JSON.parse(fs.readFileSync(watchlistPath,"utf8")):null;
+        if(Array.isArray(payload?.watchlistCards))published=payload.watchlistCards;
+    } catch (error) {
+        console.warn("Ancien export watchlist non utilisable pour la calibration :",error.message);
+    }
+    const publishedByKey=new Map(published.map(c=>[standardKey(c),c]));
+    const ownedKeys=new Set(rows.map(standardKey));
     for(const card of tracked){
         const quote=verifiedCurrentQuote(card,{tracked:true});
         if(quote?.date===date) rows.push({...card,marketPriceDate:quote.date,trackedVerifiedQuote:true});
+        if(ownedKeys.has(standardKey(card)))continue;
+        const standard=verifiedTrackedStandardQuote(card);
+        if(!standard||standard.date>date)continue;
+        if(standard.date===date)rows.push({...card,trackedStandardQuote:standard});
+        const older=publishedByKey.get(standardKey(card));
+        const oldQuote=previousPublishedQuote(card,older,date);
+        if(oldQuote)rows.push({...older,trackedStandardQuote:oldQuote});
     }
 
     const existingHistory =
@@ -364,12 +383,17 @@ async function main() {
         if(["verified","unverified"].includes(variant.status)){
             const quote=verifiedCurrentQuote(row,{tracked:row.trackedVerifiedQuote===true});
             if(!quote||quote.date!==date)continue;
+        }else if(row.trackedStandardQuote){
+            // Preserve the actual quote date, not the date of the current run.
+            const verified=verifiedTrackedStandardQuote(row);
+            if(!verified || verified.date!==row.trackedStandardQuote.date || verified.productId!==row.trackedStandardQuote.productId)continue;
         }else if(Number(row.trendPrice||0)<=0){
             continue;
         }
 
         const snapshot = {
-            date,
+            date:row.trackedStandardQuote?.date||date,
+            ...(row.trackedStandardQuote?{verifiedTrackedStandardProductId:row.trackedStandardQuote.productId}:{}),
 
             cardmarketId:
                 row.cardmarketId,
