@@ -72,6 +72,7 @@ jobs:
           git config user.email "github-actions@github.com"
 
           git add frontend/data
+          git add backend/data/published-portfolio-valuations/
           git add backend/data/pricingModels.json
           if [ -f backend/data/italianPricingState.json ]; then git add backend/data/italianPricingState.json; fi
           git add backend/data/pricingSimulation.json

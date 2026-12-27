@@ -7,6 +7,7 @@ const { calculateEtatPrice } = require("./conditionPricing");
 const { buildNmOpportunities } = require("./opportunityScoring");
 const { protectItalianExport } = require("./pricingEngine/italianPricingState");
 const portfolioPerformanceEngine = require("../frontend/portfolio-performance");
+const publishedPortfolioHistory = require("./publishedPortfolioHistory");
 
 const outputDir = path.join(__dirname, "..", "frontend", "data");
 const MODEL_START_DATE = "2026-09-13";
@@ -1685,7 +1686,39 @@ async function publishDetailsOnly() {
         if(!fs.existsSync(splitOutputFiles[key]))throw Error("Missing published valuation: "+key);
     }
     const published=JSON.parse(fs.readFileSync(splitOutputFiles.cards,"utf8"));
-    if(!Array.isArray(published.cards))throw Error("Invalid published cards");
+    const historyDoc=JSON.parse(fs.readFileSync(splitOutputFiles.portfolioHistory,"utf8"));
+    const currentSnapshot=publishedPortfolioHistory.createSnapshot(published,historyDoc);
+    const history=historyDoc.portfolioHistory;
+    const raw=readEstimatedPriceHistory();
+    const overrides=publishedPortfolioHistory.generateOverrides(raw,historyDoc,{currentSnapshot});
+    const corrected=portfolioPerformanceEngine.applyPublishedPrices(raw,overrides);
+    // Refresh only derived performance statistics for the Pages artifact.
+    // Never retrain/reprice, or change cards.json or portfolio-history.json on push.
+    const investmentAnalysis=buildInvestmentAnalysis(published.cards,corrected,history);
+    writeJson(splitOutputFiles.investmentAnalysis,{generatedAt:published.generatedAt,investmentAnalysis});
+    const summaryDoc=JSON.parse(fs.readFileSync(splitOutputFiles.portfolioSummary,"utf8"));
+    for(const period of Object.keys(summaryDoc.portfolioSummary?.performance||{})){
+        const match=/^perf(\d+)d$/.exec(period);
+        if(match)summaryDoc.portfolioSummary.performance[period]=calculateConstantPerimeterPerformance(
+            published.cards,corrected,history,[],Number(match[1]));
+    }
+    writeJson(splitOutputFiles.portfolioSummary,summaryDoc);
+    if(fs.existsSync(splitOutputFiles.categorySummary)){
+        const doc=JSON.parse(fs.readFileSync(splitOutputFiles.categorySummary,"utf8"));
+        if(Array.isArray(doc.categorySummary)){
+            for(const row of doc.categorySummary){
+                for(const period of Object.keys(row).filter(k=>/^perf\d+d$/.test(k))){
+                    const days=Number(period.match(/\d+/)[0]);
+                    const r=calculateConstantPerimeterPerformance(published.cards,corrected,history,[],days,
+                        String(row.categorie||"Non classé").trim());
+                    for(const [key,field] of [["perf","performance"],["change","change"],["previousValue","previousValue"],["currentValue","currentValue"],["comparableCards","comparableCards"]]){
+                        row[key+days+"d"]=r[field];
+                    }
+                }
+            }
+            writeJson(splitOutputFiles.categorySummary,doc);
+        }
+    }
     const cardDetails=await buildCardDetails(published.cards);
     writeJson(splitOutputFiles.cardDetails,{generatedAt:published.generatedAt,cardDetails});
     console.log("Published valuation retained; "+published.cards.length+" card details rebuilt.");
@@ -1694,7 +1727,16 @@ async function publishDetailsOnly() {
 
 async function main() {
     const pricingMap = readPricingSimulation();
-    const estimatedPriceHistory = readEstimatedPriceHistory();
+    const rawEstimatedPriceHistory = readEstimatedPriceHistory();
+    // Protect the previous completed publication before a new one is written.
+    // If an old export was inconsistent, do not manufacture a snapshot from it.
+    try{
+        const prior=publishedPortfolioHistory.captureFiles();
+        if(prior)publishedPortfolioHistory.writeSnapshot(prior,publishedPortfolioHistory.SNAPSHOT_DIR,{allowNewer:true});
+    }catch(error){console.warn("Valorisation précédente non archivée : "+error.message);}
+    const previousOverrides=publishedPortfolioHistory.generateOverrides(
+        rawEstimatedPriceHistory,readExistingPortfolioHistory(),{write:false});
+    const estimatedPriceHistory=portfolioPerformanceEngine.applyPublishedPrices(rawEstimatedPriceHistory,previousOverrides);
 
     const referenceCatalogMap = readReferenceCatalog();
 
@@ -2952,6 +2994,14 @@ writeJson(splitOutputFiles.investmentAnalysis, {
     generatedAt,
     investmentAnalysis
 });
+
+// The actual published values and total are committed together, only after a
+// complete export. Failed/aborted later simulations cannot replace this ledger.
+const currentSnapshot=publishedPortfolioHistory.createSnapshot(
+    {generatedAt,cards},{generatedAt,portfolioHistory:portfolioHistoryEstimated});
+publishedPortfolioHistory.writeSnapshot(currentSnapshot,publishedPortfolioHistory.SNAPSHOT_DIR,{allowNewer:true});
+publishedPortfolioHistory.generateOverrides(
+    rawEstimatedPriceHistory,{portfolioHistory:portfolioHistoryEstimated},{currentSnapshot});
 
     console.log(`Exports JSON séparés générés dans : ${outputDir}`);
     console.log(`${cards.length} cartes exportées`);

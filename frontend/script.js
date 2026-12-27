@@ -1597,6 +1597,7 @@ function buildValuePriceSnapshots(
                     .slice(0, 10);
 
 
+            if(row.estimatedPrice===null||row.estimatedPrice===undefined||row.estimatedPrice==="")return;
             const price =
                 Number(
                     row.estimatedPrice
@@ -6183,29 +6184,8 @@ async function loadPortfolioHistory(historyPromise = null) {
     cachedPortfolioPerformanceIndex = new Map();
 
     try {
-        const response = await fetch(
-            "./data/estimated-price-history.json",
-            {
-                cache: "no-store"
-            }
-        );
-
-        if (!response.ok) {
-            throw new Error(
-                `HTTP ${response.status}`
-            );
-        }
-
-        const loadedHistory =
-            await response.json();
-
-        estimatedPriceHistory =
-            Array.isArray(loadedHistory)
-                ? loadedHistory
-                : [];
-
-        cachedEstimatedPriceHistory =
-    estimatedPriceHistory;
+        estimatedPriceHistory = await window.apiAdapter.getEstimatedPriceHistory();
+        cachedEstimatedPriceHistory = estimatedPriceHistory;
         cachedPortfolioPerformanceIndex = PortfolioPerformance.buildIndex(estimatedPriceHistory,MODEL_START_DATE);
 
 
@@ -6644,6 +6624,7 @@ if (weightElement) {
                     const date =
                         String(row.date).slice(0, 10);
 
+                    if(row.estimatedPrice===null||row.estimatedPrice===undefined||row.estimatedPrice==="")return;
                     const value =
                         Number(row.estimatedPrice);
 

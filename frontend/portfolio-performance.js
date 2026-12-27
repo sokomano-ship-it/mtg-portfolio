@@ -19,8 +19,44 @@
     function price(row,condition,historical=false){
         if(!row)return null;
         const by=byCondition(row);
+        // A published valuation is authoritative only for the grade actually held.
+        const published=historical?row.publishedValuation:null;
+        if(published&&published.condition===text(condition))return valid(published.price);
+        if(published){
+            const raw=published.rawByCondition;
+            return valid(raw?.[text(condition)]??raw?.NM??published.rawScalar);
+        }
         return valid(by?.[text(condition)]??by?.NM??
             (historical?row.estimatedConditionPrice??row.estimatedPrice:row.estimatedPrice??row.prixEtat));
+    }
+    function applyPublishedPrices(rows,overrides){
+        if(!overrides||overrides.version!==1||!Array.isArray(overrides.entries))return rows;
+        const changes=new Map();
+        for(const entry of overrides.entries){
+            if(!Array.isArray(entry)||entry.length!==4)throw Error("Invalid published price override");
+            const [date,cardId,condition,value]=entry,grade=text(condition);
+            if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!cardId||!["NM","EX","GD","LP","PL","PO"].includes(grade)||(value!==null&&(typeof value!=="number"||valid(value)===null)))throw Error("Invalid published price override");
+            const k=date+"|"+String(cardId);
+            if(changes.has(k))throw Error("Duplicate published price override: "+k);
+            changes.set(k,{date,cardId,grade,value});
+        }
+        if(!changes.size)return rows;
+        const output=[...rows];
+        function overlay(raw,x){
+            const by=byCondition(raw);
+            return {...raw,date:x.date,cardId:raw?.cardId??x.cardId,
+                estimatedPrice:x.value,estimatedByCondition:{...by,[x.grade]:x.value},
+                publishedValuation:{condition:x.grade,price:x.value,rawByCondition:by,
+                    rawScalar:valid(raw?.estimatedConditionPrice??raw?.estimatedPrice)}};
+        }
+        // Match the existing date/id index rule: last source row wins.
+        for(let i=output.length-1;i>=0&&changes.size;i--){
+            const row=output[i],k=day(row?.date)+"|"+String(row?.cardId??"");
+            if(changes.has(k)){output[i]=overlay(row,changes.get(k));changes.delete(k);}
+        }
+        // The official owned-card value is still known if a simulation row is missing.
+        for(const x of changes.values())output.push(overlay(null,x));
+        return output;
     }
     function buildIndex(rows,modelStart="2026-09-13"){
         const dates=new Map();
@@ -148,5 +184,5 @@
         return [...groups.values()];
     }
     function forExport(result){const {contributions,...rest}=result;return rest;}
-    return {day,category,price,buildIndex,inventoryAt,calculate,forExport,horizons,investmentLots};
+    return {day,category,price,applyPublishedPrices,buildIndex,inventoryAt,calculate,forExport,horizons,investmentLots};
 });

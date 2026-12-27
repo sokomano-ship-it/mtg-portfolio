@@ -49,14 +49,22 @@ window.apiAdapter = {
 },
 
 async getEstimatedPriceHistory() {
-    if (!this._estimatedPriceHistory) {
-        this._estimatedPriceHistory =
-            await fetchJson("data/estimated-price-history.json");
+    if (!this._estimatedPriceHistoryPromise) {
+        this._estimatedPriceHistoryPromise = Promise.all([
+            fetchJson("data/estimated-price-history.json"),
+            fetchJson("data/published-portfolio-overrides.json").catch(error=>{
+                console.warn("Réconciliation des valorisations publiées indisponible :",error.message);
+                return null;
+            })
+        ]).then(([raw,overrides])=>{
+            if(!Array.isArray(raw))return [];
+            return PortfolioPerformance.applyPublishedPrices(raw,overrides);
+        }).catch(error=>{
+            this._estimatedPriceHistoryPromise=null;
+            throw error;
+        });
     }
-
-    return Array.isArray(this._estimatedPriceHistory)
-        ? this._estimatedPriceHistory
-        : [];
+    return this._estimatedPriceHistoryPromise;
 },
 
 async getCardDetail(cardId) {
@@ -93,9 +101,7 @@ async getCardDetail(cardId) {
                         : null;
 
                 const estimatedConditionPrice =
-                    estimatedByCondition?.[condition] ??
-                    row.estimatedPrice ??
-                    null;
+                    PortfolioPerformance.price(row,condition,true);
 
                 return {
                     ...row,
