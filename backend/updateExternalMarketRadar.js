@@ -9,6 +9,7 @@ const {exactVariant,reconcile,safeEntry}=require("./analytics/radarIdentity");
 const {backtest}=require("./analytics/radarBacktest");
 const {buildCatchupReport,fetchFxHistory}=require("./analytics/radarCatchup");
 const {attachPurchase,compactPurchase}=require("./analytics/radarPurchase");
+const {buildStockValidation}=require("./analytics/stockValidation");
 const { parser } = require("stream-json");
 const { pick } = require("stream-json/filters/pick.js");
 const { streamObject } = require("stream-json/streamers/stream-object.js");
@@ -3166,8 +3167,8 @@ for(const row of printings) {
     const key=keyOf(row);
     if(history.cards[key]) validHistory.cards[key]=safeEntry(row,history.cards[key]);
 }
-let stockData=null;
-try {stockData=stockSummaries(await loadStocks(db),asOf);}
+let stockData=null,rawStockRows=null;
+try {rawStockRows=await loadStocks(db);stockData=stockSummaries(rawStockRows,asOf);}
 catch(error){console.warn("Radar stock indisponible :",error.message);}
 /*
  * =========================================================
@@ -3582,6 +3583,15 @@ if (
     } catch(error) {
         console.warn("Diagnostic individuel indisponible :",error.message);
         catchupReport={version:1,asOf,error:"Historique de prix ou de taux de change indisponible pour le diagnostic individuel.",cards:{},stockStatus:stockData===null?"unavailable":"available"};
+    }
+    // Independent validation from every real stock measurement, not just the latest pair.
+    try {
+        const panel=readJson(path.join(ROOT,"frontend","data","stock-reference-panel.json"),{cards:[]});
+        const validation=buildStockValidation(validHistory,printings,rawStockRows,asOf,panel);
+        writeJson(path.join(ROOT,"frontend","data","stock-validation.json"),validation);
+    } catch (error) {
+        console.warn("Validation stock/prix indisponible :",error.message);
+        writeJson(path.join(ROOT,"frontend","data","stock-validation.json"),{version:1,asOf,status:"error"});
     }
     attachPurchase(catchupReport,readJson(path.join(ROOT,"frontend","data","watchlist.json"),{}),radar.rows);
     writeJson(path.join(ROOT,"frontend","data","radar-purchase.json"),compactPurchase(catchupReport));

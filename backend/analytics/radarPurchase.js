@@ -2,6 +2,7 @@
 // Read-only shortlist. A raw cross-market gap is not by itself a buying signal.
 const { stockKey }=require("../marketStockStore");
 const {getExternalRadarAssessment}=require("./radarMarketAssessment");
+const {stockSignal,stockPair,stockContext}=require("./radarStock");
 const norm=s=>String(s||"").trim().toLowerCase();
 const positive=x=>typeof x==="number"&&Number.isFinite(x)&&x>0;
 const finite=x=>typeof x==="number"&&Number.isFinite(x);
@@ -63,7 +64,7 @@ function gradePreference(estimates,observed){
     thresholdPct:exSavingThreshold,reason:grade==="EX"?"Économie EX d’au moins 20 % du prix NM.":"Surcoût NM jugé acceptable pour privilégier l’état."};
 }
 function targetsFor(c,rows,assessment){
-  if(!["priority","potential","fast","market"].includes(assessment.level))return null;
+  if(!["priority","potential","fast","market","stock"].includes(assessment.level))return null;
   const key=stockKey({nomCarte:c.name,edition:c.edition});
   const exactRows=(rows||[]).filter(r=>r.langue&&stockKey(r)===key&&r.isActive!==0);
   const ownMarket=r=>r.marketReferenceType==="same_printing_market"&&r.usesExternalReference!==true;
@@ -113,8 +114,8 @@ function targetsFor(c,rows,assessment){
   if(!options.length)return null;
   return {...options[0],marginPct:100*margin,scenarioUsedPct:upside===null?null:Math.round(upside*10)/10};
 }
-const retained=new Set(["priority","potential","fast","market"]);
-const levelRank={priority:4,fast:3,potential:2,market:1};
+const retained=new Set(["priority","potential","fast","market","stock"]);
+const levelRank={priority:4,fast:3,potential:2,market:1,stock:0};
 function marketCandidates(rows,asOf){
   const out=new Map(),cmOwners=new Map();
   for(const r of rows||[]){
@@ -144,12 +145,78 @@ function marketCandidates(rows,asOf){
   }
   return out;
 }
+// Same-printing stock and price evidence. Do not mix artwork, editions,
+// shared Cardmarket products or (when conflicting) language-specific mappings.
+function stockCandidates(rows,refs,asOf){
+  const groups=new Map(),owners=new Map(),out=new Map(),pairs=[];
+  for(const r of rows||[]){
+    if(!r.nomCarte||!r.edition)continue;
+    const key=stockKey(r),id=String(r.marketRadar?.mapping?.cardmarketProductId||"");
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(r);
+    if(id){if(!owners.has(id))owners.set(id,new Set());owners.get(id).add(key);}
+  }
+  const fresh=d=>{const age=(Date.parse(asOf)-Date.parse(d))/86400000;return Number.isFinite(age)&&age>=0&&age<=7;};
+  for(const [key,group] of groups){
+    const snapshots=group.map(r=>r.marketRadar?.stock).filter(Boolean);
+    if(!snapshots.length)continue;
+    const base=snapshots[0],pair=s=>JSON.stringify([s.previousDate,s.previousCount,s.date,s.count,s.observations]);
+    if(snapshots.some(s=>pair(s)!==pair(base)))continue;
+    // Use aligned Trend only from one unshared product ID, not a proxy.
+    const ids=new Set(group.map(r=>String(r.marketRadar?.mapping?.cardmarketProductId||"")).filter(Boolean));
+    const id=ids.size===1?[...ids][0]:null;
+    const exactId=id&&owners.get(id)?.size===1?id:null;
+    const identityConflict=ids.size>1||Boolean(id&&!exactId);
+    const exact=exactId?group.filter(r=>String(r.marketRadar?.mapping?.cardmarketProductId||"")===exactId):[];
+    const stock={...base};
+    delete stock.trendChangePct;delete stock.trendDate;delete stock.trendPreviousDate;
+    const aligned=exact.map(r=>r.marketRadar?.stock).filter(s=>s&&finite(s.trendChangePct)&&s.trendDate&&s.trendPreviousDate);
+    const signature=s=>JSON.stringify([s.trendChangePct,s.trendDate,s.trendPreviousDate]);
+    if(aligned.length&&new Set(aligned.map(signature)).size===1){
+      const a=aligned[0];
+      Object.assign(stock,{trendChangePct:a.trendChangePct,trendDate:a.trendDate,trendPreviousDate:a.trendPreviousDate});
+    }
+    const quotes=exact.filter(r=>fresh(r.marketRadar?.cardmarket?.latestDate)).map(r=>r.marketRadar.cardmarket.cardmarketTrend).filter(positive);
+    const eu=quotes.length&&new Set(quotes).size===1?quotes[0]:null;
+    const gradePrices=[];
+    for(const r of refs.get(key)||[]){
+      for(const grade of gradeNames){
+        const observed=r.lastObservedMinByCondition?.[grade];
+        if(positive(observed))gradePrices.push(observed);
+        if(!identityConflict&&!r.radarGradeIdAmbiguous&&r.marketReferenceType==="same_printing_market"&&r.usesExternalReference!==true&&
+          r.cardmarketId&&(!exactId||String(r.cardmarketId)===exactId)&&
+          (Number(r.observationDaysCount)>0||Number(r.pricingObservationCount)>0)&&positive(r.estimatedByCondition?.[grade]))
+          gradePrices.push(r.estimatedByCondition[grade]);
+      }
+    }
+    const value=Math.max(eu||0,...gradePrices,0);
+    const r=group.find(r=>norm(r.langue)==="english")||group[0];
+    const pairData=stockPair(stock,asOf);
+    if(pairData&&value>=5)pairs.push({...pairData,name:r.nomCarte,edition:r.edition});
+    const signal=stockSignal(stock,value,asOf);
+    if(!signal)continue;
+    out.set(key,{name:r.nomCarte,edition:r.edition,language:r.langue,cardmarketProductId:exactId,identityConflict,stock,signal,eu});
+  }
+  for(const s of out.values()){
+    const st=s.signal;
+    st.peerContext=stockContext({...stockPair(s.stock,asOf),name:s.name,edition:s.edition},pairs);
+    // A broad contraction in the matched sample is not a distinct stock-only alert.
+    // Preserve this descriptive context on other existing market signals.
+    if(st.peerContext&&st.peerContext.excessDropPts<=0){
+      st.eligible=false;st.reobserve=false;st.commonDecline=true;
+      st.label+=" · baisse comparable au groupe";
+    }
+  }
+  return out;
+}
 function attachPurchase(report,exportData,radarRows=[]){
   report.cards||={};
   const refs=referenceIndex(exportData,report.asOf),candidates=[],market=marketCandidates(radarRows,report.asOf);
+  const stocks=report.stockStatus==="unavailable"?new Map():stockCandidates(radarRows,refs,report.asOf);
   for(const [key,m] of market)if(!report.cards[key])report.cards[key]={name:m.name,edition:m.edition,language:m.language,stock:m.stock,reason:"Diagnostic de rattrapage indisponible pour cette impression."};
+  for(const [key,s] of stocks)if(!report.cards[key])report.cards[key]={name:s.name,edition:s.edition,language:s.language,stock:s.stock,reason:"Diagnostic de rattrapage indisponible pour cette impression."};
   for(const [key,c] of Object.entries(report.cards)){
-    const catchup=assess(c),m=market.get(key);
+    const catchup=assess(c),m=market.get(key),s=stocks.get(key);
     const a={...catchup,reason:catchup.reason,market:m||null,triggers:[]};
     if(retained.has(catchup.level))a.triggers.push("Rattrapage US/EU");
     if(m){
@@ -167,6 +234,23 @@ function attachPurchase(report,exportData,radarRows=[]){
           "Tendance ou momentum de marché notable ; ce score historique n'est pas une probabilité de hausse.";
       }
     }
+    if(s){
+      c.stock=s.stock;
+      a.stockSignal={...s.signal,eu:s.eu};
+      // An existing market signal keeps its level, price target and score.
+      if(s.signal.eligible){
+        a.triggers.push(s.signal.label);
+        if(!retained.has(a.level)){
+          a.level="stock";
+          a.reason="Tension de disponibilité à examiner : "+s.signal.label+". "+s.signal.reason;
+          if(c.cardmarketProductId&&s.cardmarketProductId&&String(c.cardmarketProductId)!==String(s.cardmarketProductId)){
+            c.gradeIdentityConflict=true;c.cardmarketProductId=null;
+          }else if(!c.cardmarketProductId&&s.cardmarketProductId)c.cardmarketProductId=s.cardmarketProductId;
+          if(!s.cardmarketProductId)c.cardmarketProductId=null;
+          if(s.identityConflict)c.gradeIdentityConflict=true;
+        }
+      }
+    }
     a.targets=targetsFor(c,refs.get(key),a);
     if(retained.has(a.level)&&!a.targets){
       const own=refs.get(key);
@@ -179,13 +263,26 @@ function attachPurchase(report,exportData,radarRows=[]){
     if(retained.has(a.level))candidates.push({key,c,a});
   }
   const strength=x=>(x.a.closeExcess||0)*(x.a.closeNames/(x.a.closeNames+10));
-  candidates.sort((a,b)=>levelRank[b.a.level]-levelRank[a.a.level]||strength(b)-strength(a)||
+  // Within stock-only alerts, favor price confirmation, then the shorter
+  // measurement horizon, then a clearly greater drop than the matched cohort.
+  // Never suppress a signal just because the non-random peer sample is small.
+  const horizonRank=s=>s.intervalDays<=30?0:s.intervalDays<=90?1:2;
+  const peerRank=s=>!s.peerContext?1:s.peerContext.excessDropPts>=5?2:0;
+  const stockOrder=(a,b)=>a.a.level==="stock"&&b.a.level==="stock"?
+    Number(b.a.stockSignal.priceState==="up")-Number(a.a.stockSignal.priceState==="up")||
+    horizonRank(a.a.stockSignal)-horizonRank(b.a.stockSignal)||
+    peerRank(b.a.stockSignal)-peerRank(a.a.stockSignal)||
+    b.a.stockSignal.dropPct-a.a.stockSignal.dropPct||b.a.stockSignal.dropCount-a.a.stockSignal.dropCount:0;
+  candidates.sort((a,b)=>levelRank[b.a.level]-levelRank[a.a.level]||stockOrder(a,b)||strength(b)-strength(a)||
     (b.a.market?.score||0)-(a.a.market?.score||0)||a.key.localeCompare(b.key));
   const shortlist=candidates.map(x=>x.key);
   report.purchase={version:2,shortlist,rawSignals:report.qualified??null,eligible:candidates.length,marketCount:market.size,
     priorityCount:shortlist.filter(k=>report.cards[k].purchase.level==="priority").length,
-    method:"Une seule ligne par impression, tous types confondus : alerte US 1j existante, hausse persistante/momentum/hausse de marché (score Radar existant ≥ 75), rupture/accélération confirmée avec hausse 14 j ≥ 10 %, ou forte hausse d’un marché sur 14/30/60 j (≥ 5/15/10 %). Rattrapage : écart inhabituel (≥ 90e percentile), scénario ≥ 10 %, avance US ≥ 10 points, cohorte générale favorable et ≥ 3 noms/3 dates proches avec effet positif à 30 j. Priorité renforcée seulement si comparables proches ≥ 10 noms et IC/p favorables. Pas de quota ; seuils heuristiques/exploratoires. Une hausse déjà constatée n'est pas une preuve d'achat.",
-    targetMethod:"Plafond indicatif par état = plus bas de l’estimation actuelle et du dernier minimum observé de la même impression/langue, avec décote de 10 % (priorité renforcée), 15 % (signal potentiel ou marché), 20 % (alerte rapide ou hausse EU ≥ 15 %). Pour le rattrapage uniquement, second plafond : scénario limité par la médiane des comparables proches à 30 j et le rattrapage théorique, divisé par 1,20. Arrondi inférieur au centime ; hypothèses prudentes non validées, hors frais. Si un grade n’a pas de relevé propre, l’estimation de la même impression/langue donne un plafond seulement indicatif ; si le modèle n’est pas utilisable, seul le relevé propre est utilisé. Aucun prix proxy d’une autre impression. Un plafond est étayé lorsque le produit est vérifié, le grade observé et la confiance du modèle ≥ 55. Préférence d’état : comparer les deux derniers prix observés de la même langue, sinon les deux estimations ; EX si son prix est au moins 20 % inférieur au NM, NM sinon. Ce seuil est une préférence de coût/état, pas une preuve de rentabilité. Vérifier les offres réelles."};
+    stockCount:shortlist.filter(k=>report.cards[k].purchase.stockSignal?.eligible).length,
+    stockOnlyCount:shortlist.filter(k=>report.cards[k].purchase.level==="stock").length,
+    stockRechecks:Object.fromEntries([...stocks].filter(([key,s])=>s.signal.reobserve&&!shortlist.includes(key)).map(([key,s])=>[key,{name:s.name,edition:s.edition,date:s.signal.date,dropPct:s.signal.dropPct,intervalDays:s.signal.intervalDays}])),
+    method:"Une seule ligne par impression, tous types confondus : alerte US 1j existante, hausse persistante/momentum/hausse de marché (score Radar existant ≥ 75), rupture/accélération confirmée avec hausse 14 j ≥ 10 %, ou forte hausse d’un marché sur 14/30/60 j (≥ 5/15/10 %). Rattrapage : écart inhabituel (≥ 90e percentile), scénario ≥ 10 %, avance US ≥ 10 points, cohorte générale favorable et ≥ 3 noms/3 dates proches avec effet positif à 30 j. Priorité renforcée seulement si comparables proches ≥ 10 noms et IC/p favorables. Pas de quota ; seuils heuristiques/exploratoires. Une hausse déjà constatée n'est pas une preuve d'achat. Stock : prix propre indicatif ≥ 5 €, deux relevés réels espacés de 7 à 180 j, dernier relevé ≤ 30 j. Seuils communs : baisse ≥ 5 % et ≥ 2 ex. (5–10 % modérée, 10–20 % importante, ≥ 20 % forte). Si la baisse n’est pas supérieure à celle du groupe comparable, aucun signal stock autonome. Aucun poids prédictif attribué aux stocks. Trend en baisse ≥ 5 % : pas de signal stock autonome. Ancienne baisse (dernier relevé entre 31 et 180 j) : contrôle de stock seulement. Comparables descriptifs si ≥ 5 autres noms de même édition ou ≥ 10 globalement, dates, durée et stock initial proches ; aucun test de significativité ni extrapolation. Pas d’effet sur le score existant ; hypothèses exploratoires non validées.",
+    targetMethod:"Plafond indicatif par état = plus bas de l’estimation actuelle et du dernier minimum observé de la même impression/langue, avec décote de 10 % (priorité renforcée), 15 % (signal potentiel, marché ou tension stock exploratoire), 20 % (alerte rapide ou hausse EU ≥ 15 %). Pour le rattrapage uniquement, second plafond : scénario limité par la médiane des comparables proches à 30 j et le rattrapage théorique, divisé par 1,20. Arrondi inférieur au centime ; hypothèses prudentes non validées, hors frais. Si un grade n’a pas de relevé propre, l’estimation de la même impression/langue donne un plafond seulement indicatif ; si le modèle n’est pas utilisable, seul le relevé propre est utilisé. Aucun prix proxy d’une autre impression. Un plafond est étayé lorsque le produit est vérifié, le grade observé et la confiance du modèle ≥ 55. Préférence d’état : comparer les deux derniers prix observés de la même langue, sinon les deux estimations ; EX si son prix est au moins 20 % inférieur au NM, NM sinon. Ce seuil est une préférence de coût/état, pas une preuve de rentabilité. Vérifier les offres réelles."};
   return report;
 }
 function compactPurchase(report){
@@ -194,8 +291,8 @@ function compactPurchase(report){
   for(const key of report.purchase.shortlist){
     const c=report.cards[key],m=c.purchase.market;
     cards[key]={name:c.name,edition:c.edition,language:c.language,cardmarketProductId:c.cardmarketProductId,stock:c.stock,purchase:c.purchase,
-      current:c.current?{eu:c.current.eu,us:c.current.us,us30:c.current.us30,eu30:c.current.eu30,scenarioPct:c.current.scenarioPct}:m?{eu:m.eu,us:m.us,us30:m.us30,eu30:m.eu30,scenarioPct:null}:null};
+      current:c.current?{eu:c.current.eu,us:c.current.us,us30:c.current.us30,eu30:c.current.eu30,scenarioPct:c.current.scenarioPct}:m?{eu:m.eu,us:m.us,us30:m.us30,eu30:m.eu30,scenarioPct:null}:c.purchase.stockSignal?{eu:c.purchase.stockSignal.eu}:null};
   }
   return {version:2,asOf:report.asOf,catchupAvailable:!report.error,stockStatus:report.stockStatus,purchase:report.purchase,cards};
 }
-module.exports={attachPurchase,assess,targetsFor,gradePreference,referenceIndex,marketCandidates,compactPurchase};
+module.exports={attachPurchase,assess,targetsFor,gradePreference,referenceIndex,marketCandidates,stockCandidates,compactPurchase};

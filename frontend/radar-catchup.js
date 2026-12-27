@@ -7,7 +7,7 @@
   let data=null,pending=null,activeKey=null,cards=[],purchaseData=null,purchasePending=null;
   const purchaseStatus=document.getElementById("radar-purchase-status"),
     purchaseList=document.getElementById("radar-purchase-list"),purchaseMethod=document.getElementById("radar-purchase-method");
-  const levels={priority:["Priorité renforcée (exploratoire)","catchup-purchase-priority"],potential:["Signal potentiel","catchup-purchase-potential"],fast:["Alerte rapide US","catchup-purchase-fast"],market:["Signal de marché — à vérifier","catchup-purchase-market"],watch:["À surveiller — non retenu","catchup-purchase-watch"],none:["Pas de signal d'achat","catchup-purchase-none"],unavailable:["Données insuffisantes","catchup-purchase-none"]};
+  const levels={priority:["Priorité renforcée (exploratoire)","catchup-purchase-priority"],potential:["Signal potentiel","catchup-purchase-potential"],fast:["Alerte rapide US","catchup-purchase-fast"],market:["Signal de marché — à vérifier","catchup-purchase-market"],stock:["Tension de stock — à vérifier","catchup-purchase-stock"],watch:["À surveiller — non retenu","catchup-purchase-watch"],none:["Pas de signal d'achat","catchup-purchase-none"],unavailable:["Données insuffisantes","catchup-purchase-none"]};
   const norm=s=>String(s||"").trim().toLowerCase().normalize("NFC").replace(/[’‘`]/g,"'").replace(/\s+/g," ");
   const keyOf=(name,ed)=>JSON.stringify([norm(name),({fwb:"foreign white bordered","foreign white border":"foreign white bordered",fbb:"foreign black bordered","foreign black border":"foreign black bordered"})[norm(ed)]||norm(ed)]);
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -97,7 +97,7 @@
     const a=c.purchase,quick=el("div",undefined,"catchup-buy-card");
     quick.append(purchaseBadge(a),el("p",(a.triggers||[]).join(" · ")),el("p",a.reason),el("p",signalText(c)));
     if(["priority","potential"].includes(a.level))quick.append(el("p","Rattrapage théorique "+signed(c.current?.scenarioPct)+" · "+(a.closeCases??"—")+" cas proches à 30 j, excès médian "+signed(a.closeExcess," pts")+".","section-help"));
-    if(["priority","potential","fast","market"].includes(a.level)){
+    if(["priority","potential","fast","market","stock"].includes(a.level)){
       quick.append(el("strong",targetText(a),"catchup-buy-target"));
       const t=a.targets;
       if(t){
@@ -111,6 +111,7 @@
       }
     }
     quick.append(el("p","Stock : "+stockText(c),"section-help"));
+    if(a.stockSignal)quick.append(el("p",stockSignalText(a.stockSignal)+" · "+a.stockSignal.reason,"section-help"));
     const link=cardmarketLink(c);if(link)quick.append(link);
     return quick;
   }
@@ -119,8 +120,8 @@
     purchaseList.replaceChildren();
     const p=purchaseData.purchase;
     const entries=p.shortlist.map(key=>[key,purchaseData.cards[key]]).filter(([,c])=>c?.purchase);
-    purchaseStatus.textContent=purchaseData.asOf+" · "+entries.length+" impression(s) · "+p.priorityCount+" priorité(s) renforcée(s)."+(purchaseData.catchupAvailable===false?" Rattrapage indisponible.":"");
-    if(purchaseMethod)purchaseMethod.textContent=p.method+" "+p.targetMethod+" Le stock reste informatif ; aucun changement du moteur de prix.";
+    purchaseStatus.textContent=purchaseData.asOf+" · "+entries.length+" impression(s) · "+p.priorityCount+" priorité(s) renforcée(s)."+(Number.isFinite(p.stockCount)?" "+p.stockCount+" signal(s) stock, dont "+p.stockOnlyCount+" stock seul.":"")+(Object.keys(p.stockRechecks||{}).length?" "+Object.keys(p.stockRechecks).length+" ancienne(s) baisse(s) à actualiser dans Administration.":"")+(purchaseData.catchupAvailable===false?" Rattrapage indisponible.":"")+(purchaseData.stockStatus==="unavailable"?" Données stock indisponibles.":"");
+    if(purchaseMethod)purchaseMethod.textContent=p.method+" "+p.targetMethod+" Les signaux stock sont exploratoires ; aucun changement du score ni du moteur de prix.";
     if(!entries.length){
       purchaseList.append(el("p","Aucun signal retenu aujourd’hui.","section-help"));return;
     }
@@ -162,7 +163,15 @@
         choice.title=preferenceText(a.targets)+". "+pref.reason+" Vérifier les offres.";
       }else{choice.textContent="À vérifier";choice.title=preferenceText(a.targets);}
       tr.append(choice);
-      const stock=el("td",Number.isFinite(c.stock?.count)?fmt(c.stock.count," ex.",0):"—","radar-purchase-number");stock.title=stockText(c);tr.append(stock);
+      const stock=el("td",undefined,"radar-purchase-number");
+      stock.append(el("strong",Number.isFinite(c.stock?.count)?fmt(c.stock.count," ex.",0):"—"));
+      if(Number.isFinite(c.stock?.changePct)) stock.append(el("small",signed(c.stock.changePct)+(Number.isFinite(c.stock.intervalDays)?" · "+c.stock.intervalDays+" j":""),"radar-purchase-subline"));
+      if(a.stockSignal){
+        const s=a.stockSignal;
+        stock.append(el("small",(s.fresh===false?"Historique · ":"")+(Number.isFinite(s.trendPct)?"Trend "+signed(s.trendPct):"Trend non comparable"),"radar-purchase-subline"));
+        if(s.peerContext)stock.append(el("small","Médiane comparable "+signed(s.peerContext.medianPct)+" ("+s.peerContext.count+")","radar-purchase-subline"));
+      }
+      stock.title=stockText(c)+(a.stockSignal?" · "+stockSignalText(a.stockSignal):"");tr.append(stock);
       const offers=el("td"),link=cardmarketLink(c);
       if(link){link.textContent="CM ↗";link.title="Rechercher sur Cardmarket";offers.append(link);}
       tr.append(offers);tbody.append(tr);
@@ -210,6 +219,12 @@
     box.append(el("span",title,"catchup-metric-label"),el("strong",value,"catchup-metric-value"));
     if(sub)box.append(el("small",sub,"section-help"));
     grid.append(box);
+  }
+  function stockSignalText(s){
+    const severity={notable:"Baisse modérée",important:"Baisse importante",strong:"Baisse forte"}[s.severity]||"Baisse observée";
+    return (s.fresh===false?"Historique · ":"")+severity+" : "+fmt(s.previousCount," ex.",0)+" → "+fmt(s.count," ex.",0)+" ("+signed(-s.dropPct)+", −"+num(s.dropCount,0)+" ex.) · "+s.intervalDays+" j ("+s.previousDate+" → "+s.date+") · "+(Number.isFinite(s.trendPct)?"Trend sur la période "+signed(s.trendPct):"Trend non comparable")+
+      (s.peerContext?" · "+s.peerContext.scope+" : médiane "+signed(s.peerContext.medianPct)+" ("+s.peerContext.count+" autres noms), écart de baisse "+signed(s.peerContext.excessDropPts," pts")+" (descriptif)":" · Comparables insuffisants")+
+      (s.commonDecline?" · Baisse comparable au groupe, sans signal stock distinct":s.reobserve?" · À actualiser":s.fresh===false?" · Pas d’alerte stock actuelle":"");
   }
   function stockText(c){
     const s=c.stock;

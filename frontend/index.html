@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>MTG Portfolio</title>
-    <link rel="stylesheet" href="style.css?v=20261223-radar-grades">
+    <link rel="stylesheet" href="style.css?v=20261227-stock-signals-v3">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
 /* Top 5 — styles existants, panneau fusionné via style.css */
@@ -1041,7 +1041,7 @@ placeholder="Gain lot >=5"
         <details id="radar-purchase" class="radar-purchase" open>
             <summary><strong>Cartes à examiner</strong> <span id="radar-purchase-status" class="radar-purchase-status" role="status">Chargement…</span></summary>
             <div id="radar-purchase-list"></div>
-            <details class="catchup-more radar-purchase-method"><summary>Critères de sélection et calcul du prix cible</summary><p id="radar-purchase-method" class="section-help"></p></details>
+            <details class="catchup-more radar-purchase-method"><summary>Critères de sélection et calcul du prix cible</summary><p id="radar-purchase-method" class="section-help"></p><p class="section-help"><a href="relative-valuation.html#rv-stock-validation">Validation statistique stock/prix à 30 et 60 jours</a></p></details>
         </details>
 
         <details id="radar-full-details" class="radar-catchup" open>
@@ -1062,7 +1062,7 @@ placeholder="Gain lot >=5"
         <div id="opportunities-status">
             Chargement du Radar...
         </div>
-        <p class="section-help">Le stock indique uniquement le dernier relevé réel (toutes langues et états, hors foil). Deux relevés permettent une variation datée, pas une tendance quotidienne ni un volume vendu. Aucun effet sur le score ou le prix estimé.</p>
+        <p class="section-help">Le stock indique uniquement le dernier relevé réel (toutes langues et états, hors foil). Deux relevés permettent une variation datée, pas une tendance quotidienne ni un volume vendu. Les tensions de disponibilité récentes peuvent déclencher un signal exploratoire, sans effet sur le score existant ou le prix estimé.</p>
         <div
             id="radar-level-toolbar"
             class="opportunity-level-toolbar"
@@ -1470,7 +1470,7 @@ placeholder="Gain lot >=5"
 <script src="api-adapter.js"></script>
 <script src="script.js?v=20261223-radar-compact"></script>
 <script src="radar-backtest.js"></script>
-<script src="radar-catchup.js?v=20261223-grades"></script>
+<script src="radar-catchup.js?v=20261227-stock-signals-v3"></script>
 
 </body>
 </html>

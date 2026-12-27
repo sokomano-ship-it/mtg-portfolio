@@ -80,3 +80,60 @@ test("frontend distinguishes missing estimate and gap from zero and labels spars
   assert.match(vm.runInContext('radarStockLabel({date:"2026-12-22",count:0,observations:1,previousDate:null})',ctx),/0 ex.*1 relevé/);
   assert.equal(vm.runInContext('radarPrintingCount([{nomCarte:"Card",edition:"FWB",langue:"French"},{nomCarte:"Card",edition:"Foreign White Bordered",langue:"English"}])',ctx),1);
 });
+
+test("stock tension uses common thresholds, independent of price rise, and distinguishes history from current alerts",()=>{
+  const {stockSignal}=require("../analytics/radarStock");
+  const base={previousDate:"2026-12-01",date:"2026-12-16",previousCount:100,count:90,observations:2};
+  const date="2026-12-22",sig=(over={},p=15,d=date)=>stockSignal({...base,...over},p,d);
+  assert.equal(sig().eligible,true);
+  assert.equal(sig().severity,"important");
+  assert.equal(sig().priceState,"unknown");
+  const trend={trendChangePct:5,trendDate:"2026-12-16",trendPreviousDate:"2026-12-01"};
+  assert.equal(sig({...trend,count:95}).eligible,true);
+  assert.equal(sig({count:95}).eligible,true);
+  assert.equal(sig({count:96}),null);
+  assert.equal(sig({previousCount:10,count:8}).eligible,true);
+  assert.equal(sig({previousCount:5,count:4}),null);
+  assert.equal(sig({previousCount:19,count:16}).eligible,true);
+  assert.equal(sig({previousCount:20,count:17}).eligible,true);
+  assert.equal(sig({previousCount:20,count:18}).eligible,true);
+  assert.equal(sig({previousCount:99,count:89}).eligible,true);
+  assert.equal(sig({previousCount:100,count:91}).eligible,true);
+  assert.equal(sig({previousCount:499,count:450}).eligible,true);
+  assert.equal(sig({previousCount:500,count:475}).eligible,true);
+  assert.equal(sig({previousCount:500,count:476}),null);
+  assert.equal(sig({previousCount:0,count:0}),null);
+  assert.equal(sig({count:80}).severity,"strong");
+  assert.equal(sig({...trend,trendChangePct:-5,count:80}).eligible,false);
+  assert.equal(sig({...trend,trendPreviousDate:"2026-11-23"}).priceState,"unknown");
+  assert.equal(sig({...trend,trendDate:"2026-12-17"}).priceState,"unknown");
+  assert.equal(sig({observations:1}),null);
+  assert.equal(sig({count:null}),null);
+  assert.equal(sig({previousDate:"2026-12-12"}),null);
+  assert.equal(sig({previousDate:"2026-10-01"}).horizon,"31–90 j");
+  assert.equal(sig({previousDate:"2026-07-01"}).eligible,true);
+  assert.equal(sig({previousDate:"2026-05-01"}).eligible,false);
+  assert.equal(sig({previousDate:"2026-05-01"}).reobserve,false);
+  assert.equal(sig({},4.99),null);
+  assert.equal(sig({},15,"2027-01-15").eligible,true);
+  assert.equal(sig({},15,"2027-01-16").eligible,false);
+  assert.equal(sig({},15,"2027-01-16").reobserve,true);
+  assert.equal(sig({},15,"2027-07-01").reobserve,false);
+  assert.equal(sig({},15,"2026-12-15"),null);
+  assert.equal(sig({date:"2026-02-31"}),null);
+});
+test("stock peer comparison matches windows and stock scale, includes increases, deduplicates variants and excludes the same card",()=>{
+  const {stockPair,stockContext}=require("../analytics/radarStock");
+  const pair=(name,edition,count,extra={})=>({...stockPair({previousCount:100,count,observations:2,
+    previousDate:"2026-12-01",date:"2026-12-16",...extra},"2026-12-22"),name,edition});
+  const target=pair("Target (V.1)","Unlimited",80);
+  const rows=[pair("A","Unlimited",100),pair("B","Unlimited",110),pair("C","Unlimited",90),
+    pair("D","Unlimited",95),pair("E","Unlimited",85),pair("E (V.2)","Unlimited",85),
+    pair("Target (V.2)","Unlimited",20),pair("Old","Unlimited",10,{date:"2026-10-16",previousDate:"2026-10-01"}),
+    pair("Bulk","Unlimited",100,{previousCount:1000})];
+  assert.deepEqual(stockContext(target,rows),{scope:"Même édition",count:5,medianPct:-5,excessDropPts:15});
+  assert.equal(stockContext(target,rows.slice(0,4)),null);
+  const global=rows.slice(0,4).concat(Array.from({length:6},(_,i)=>pair("G"+i,"Revised",90)));
+  assert.equal(stockContext(target,global).scope,"Global");
+  assert.equal(stockContext(target,global).count,10);
+});

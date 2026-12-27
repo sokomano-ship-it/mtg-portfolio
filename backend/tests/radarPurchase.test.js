@@ -125,3 +125,90 @@ test("unified list preserves urgent US, persistent and single-market alerts with
   assert.match(purchaseSection(p,date),/rattrapage indisponible/);
   assert.equal((purchaseSection(p,date).match(/<li /g)||[]).length,3);
 });
+
+test("stock-only candidate enters unified radar and email without FX, keeps existing levels and targets, deduplicates languages",()=>{
+  const {compactPurchase}=require("../analytics/radarPurchase");
+  const base={date:"2026-12-18",count:180,observations:2,previousDate:"2026-12-03",previousCount:200,
+    intervalDays:15,changeCount:-20,changePct:-10,trendChangePct:8,trendPreviousDate:"2026-12-03",trendDate:"2026-12-18"};
+  const row=(name,id,stock=base)=>({nomCarte:name,edition:"Unlimited",langue:"English",
+    marketRadar:{mapping:{cardmarketProductId:id},cardmarket:{latestDate:date,cardmarketTrend:12},stock}});
+  const standalone=row("Stock only",1),fall=row("Price falling",2,{...base,trendChangePct:-8}),
+    cheap=row("Cheap",3),stale=row("Stale",4,{...base,date:"2026-11-10",previousDate:"2026-10-24"}),
+    single=row("Single",5,{...base,observations:1,previousCount:null});
+  cheap.marketRadar.cardmarket.cardmarketTrend=1;
+  const stockOnlyRef=grade({nomCarte:"Stock only",edition:"Unlimited",cardmarketId:1});
+  const all=[standalone,{...standalone,langue:"French"},fall,cheap,stale,single];
+  const report=attachPurchase({asOf:date,error:"FX unavailable",stockStatus:"available",cards:{}},
+    {generatedAt:date,watchlistCards:[stockOnlyRef]},all);
+  const c=report.cards[stockKey(standalone)];
+  assert.equal(c.purchase.level,"stock");
+  assert.equal(c.purchase.stockSignal.priceState,"up");
+  assert.match(c.purchase.triggers.join(" "),/Stock en baisse.*Trend en hausse/);
+  assert.deepEqual(report.purchase.shortlist,[stockKey(standalone)]);
+  assert.equal(report.purchase.stockCount,1);
+  assert.equal(report.purchase.stockOnlyCount,1);
+  assert.equal(report.purchase.stockRechecks[stockKey(stale)].date,"2026-11-10");
+  assert.equal(report.purchase.shortlist.includes(stockKey(stale)),false);
+  const compact=compactPurchase(report);
+  assert.equal(compact.current,undefined);
+  assert.equal(compact.cards[stockKey(standalone)].current.eu,12);
+  assert.equal(compact.cards[stockKey(standalone)].purchase.targets.language,"English");
+  assert.equal(purchaseRows(compact,date).length,1);
+  assert.match(purchaseSection(compact,date),/Tension de stock/);
+  assert.match(purchaseSection(compact,date),/200 → 180 ex\./);
+  assert.match(purchaseSection(compact,date),/Trend sur la période \+8/);
+  const existing=row("Treachery",10750);existing.edition="Urza's Destiny";
+  const old=attachPurchase({asOf:date,cards:{[key]:card()}},{generatedAt:date,watchlistCards:[grade()]},[]);
+  const newReport=attachPurchase({asOf:date,cards:{[key]:card()}},{generatedAt:date,watchlistCards:[grade()]},[existing]);
+  assert.equal(newReport.cards[key].purchase.level,"priority");
+  assert.deepEqual(newReport.cards[key].purchase.targets,old.cards[key].purchase.targets);
+  assert.equal(newReport.cards[key].purchase.stockSignal.eligible,true);
+  assert.equal(newReport.purchase.stockOnlyCount,0);
+  assert.equal(attachPurchase({asOf:date,stockStatus:"unavailable",cards:{}},null,[standalone]).purchase.stockCount,0);
+});
+
+test("stock identity conflict cannot supply aligned price or model price from a sibling; manual own grade allows price-unknown tension",()=>{
+  const stock={date:"2026-12-18",count:95,observations:2,previousDate:"2026-12-03",previousCount:100,
+    trendChangePct:8,trendPreviousDate:"2026-12-03",trendDate:"2026-12-18"};
+  const r={nomCarte:"Rukh Egg (V.1)",edition:"Arabian Nights",langue:"English",marketRadar:{
+    mapping:{cardmarketProductId:7},cardmarket:{latestDate:date,cardmarketTrend:10},stock}};
+  const other={...r,nomCarte:"Rukh Egg (V.2)",marketRadar:{...r.marketRadar,stock:null}};
+  const g=grade({nomCarte:r.nomCarte,edition:r.edition,cardmarketId:7,lastObservedMinByCondition:{NM:10}});
+  const exp={generatedAt:date,watchlistCards:[g]};
+  const a=attachPurchase({asOf:date,cards:{}},exp,[r,other]);
+  assert.equal(a.purchase.shortlist.length,1); // common 5% threshold; own manual price, trend unknown
+  assert.equal(a.cards[stockKey(r)].purchase.stockSignal.priceState,"unknown");
+  const b=attachPurchase({asOf:date,cards:{}},exp,[{...r,marketRadar:{...r.marketRadar,stock:{...stock,count:85}}},other]);
+  assert.equal(b.purchase.shortlist.length,1);
+  const c=b.cards[stockKey(r)];
+  assert.equal(c.purchase.level,"stock");
+  assert.equal(c.purchase.stockSignal.priceState,"unknown");
+  assert.equal(c.purchase.stockSignal.trendPct,null);
+  assert.equal(c.cardmarketProductId,null);
+  assert.deepEqual(c.purchase.targets.observed,{NM:10});
+  assert.deepEqual(c.purchase.targets.estimates,{});
+  const conflicted={...r,langue:"French",marketRadar:{...r.marketRadar,stock:{...stock,count:50}}};
+  assert.equal(attachPurchase({asOf:date,cards:{}},exp,[r,conflicted]).purchase.shortlist.length,0);
+});
+
+test("stock cohort contains unchanged/rising stocks and sorting favors more marked declines within the same horizon",()=>{
+  const row=(name,id,count)=>({nomCarte:name,edition:"Unlimited",langue:"English",marketRadar:{
+    mapping:{cardmarketProductId:id},cardmarket:{latestDate:date,cardmarketTrend:12},
+    stock:{date:"2026-12-18",count,observations:2,previousDate:"2026-12-03",previousCount:100}}});
+  const rows=[row("Large",1,70),row("Moderate",2,90),...Array.from({length:5},(_,i)=>row("Peer "+i,3+i,100+i))];
+  const r=attachPurchase({asOf:date,cards:{}},null,rows);
+  assert.deepEqual(r.purchase.shortlist,[stockKey(rows[0]),stockKey(rows[1])]);
+  assert.equal(r.cards[stockKey(rows[0])].purchase.stockSignal.peerContext.count,6);
+  assert.equal(r.cards[stockKey(rows[0])].purchase.stockSignal.peerContext.scope,"Même édition");
+  assert.match(purchaseSection(require("../analytics/radarPurchase").compactPurchase(r),date),/Même édition, médiane/);
+});
+
+test("broad matched stock contraction is not a distinct standalone alert; unusually large decline remains",()=>{
+  const row=(name,id,count)=>({nomCarte:name,edition:"Unlimited",langue:"English",marketRadar:{
+    mapping:{cardmarketProductId:id},cardmarket:{latestDate:date,cardmarketTrend:12},
+    stock:{date:"2026-12-18",count,observations:2,previousDate:"2026-12-03",previousCount:100}}});
+  const rows=[row("Large",1,65),row("Common",2,90),...Array.from({length:5},(_,i)=>row("Peer "+i,3+i,90))];
+  const r=attachPurchase({asOf:date,cards:{}},null,rows);
+  assert.deepEqual(r.purchase.shortlist,[stockKey(rows[0])]);
+  assert.equal(r.cards[stockKey(rows[1])].purchase.stockSignal.commonDecline,true);
+});

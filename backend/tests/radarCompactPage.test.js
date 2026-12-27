@@ -83,3 +83,29 @@ test("detailed radar loads automatically and once, allows retry after a load fai
   assert.equal(loads,2);
   assert.equal(short,4);
 });
+
+test("stock tension is visible in the compact table and individual detail with no extra graph",async()=>{
+  const ids=new Map(),get=id=>{if(!ids.has(id))ids.set(id,new Elem("div"));return ids.get(id);};
+  const s={severity:"important",eligible:true,label:"Stock en baisse · Trend en hausse",previousCount:200,count:180,dropPct:10,dropCount:20,
+    date:"2026-12-18",previousDate:"2026-12-03",intervalDays:15,trendPct:8,peerContext:{scope:"Global",count:10,medianPct:-5,excessDropPts:5},reason:"Pas un volume de ventes."};
+  const card={name:"Stock signal",edition:"Unlimited",current:{eu:12},
+    stock:{date:s.date,count:s.count,observations:2,previousDate:s.previousDate,previousCount:s.previousCount,changeCount:-20,changePct:-10,intervalDays:15},
+    purchase:{level:"stock",reason:"Exploratoire",triggers:[s.label],stockSignal:s}};
+  const report={version:2,asOf:"2026-12-22",purchase:{version:2,shortlist:["a"],priorityCount:0,stockCount:1,stockOnlyCount:1,method:"M",targetMethod:"T"},cards:{a:card}};
+  const window={};
+  vm.runInNewContext(frontend("radar-catchup.js"),{window,document:{getElementById:get,createElement:t=>new Elem(t)},fetch:async url=>
+    url.includes("radar-purchase")?{ok:true,json:async()=>report}:{ok:false}});
+  await window.loadRadarPurchase();
+  const row=get("radar-purchase-list").firstChild.firstChild.find("tbody").firstChild;
+  assert.match(row.textContent,/Tension de stock — à vérifier/);
+  assert.match(row.textContent,/180 ex\./);
+  assert.match(row.textContent,/-10 % · 15 j/);
+  assert.match(row.textContent,/Trend \+8 %/);
+  assert.match(row.textContent,/Médiane comparable -5 %/);
+  assert.match(get("radar-purchase-status").textContent,/1 signal\(s\) stock, dont 1 stock seul/);
+  await row.find("button").listeners.click();
+  const detail=get("radar-catchup-result").textContent;
+  assert.match(detail,/200 ex\. → 180 ex\./);
+  assert.match(detail,/Global : médiane -5 %/);
+  assert.match(detail,/Pas un volume de ventes/);
+});

@@ -35,6 +35,7 @@ function page(file, options={}) {
       else if(String(url).endsWith("watchlist.json"))data={watchlistCards:options.watchlist||cards};
       else if(String(url).endsWith("radar-stock-priorities.json"))data=options.radarPriorities||{};
       else if(String(url).endsWith("radar-purchase.json"))data=options.radarPurchase||{};
+      else if(String(url).endsWith("stock-reference-panel.json"))data=options.panel||{version:1,cards:[]};
       else if(String(url).includes("stock=1")){
         if(opts.method==="GET")data={ok:true,stocks:storedStocks.map(s=>({...s}))};
         else{
@@ -329,4 +330,68 @@ test("owned Fourth Edition Wrath of God qualifies for its first stock despite su
     ["Shivan Dragon",9,"Observation NM (édition propre)"],["Wrath of God",5.68,"Estimation NM (édition propre)"]
   ]);
   assert.equal(p.posts.length,0);
+});
+
+test("stock click loads missing prerequisites itself and shows next deadline when nothing is due",async()=>{
+  const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
+  const ago=n=>new Date(Date.parse(date)-n*86400000).toISOString().slice(0,10);
+  const c={...sol,trendPrice:120};
+  const p=page("admin.html",{cards:[c],stocks:[{...c,observationDate:ago(10),availableCount:200}],prices:[]});
+  // No manual loadData / loadPortfolio actions before the stock button.
+  await p.run("loadStockPriority()");
+  assert.equal(p.run("observationDataLoaded"),true);
+  assert.equal(p.run("portfolioDataLoaded"),true);
+  assert.equal(p.run("stockCards.length"),0);
+  assert.match(p.element("stockPriorityHint").textContent,/1 \/ 1 impressions.*0 relectures prioritaires.*Prochaine échéance dans 50 j/);
+  assert.equal(p.posts.length,0);
+});
+test("an isolated stock tension becomes eligible for re-observation after 30 days without bypassing initial coverage",async()=>{
+  const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
+  const ago=n=>new Date(Date.parse(date)-n*86400000).toISOString().slice(0,10);
+  const a={...whale,nomCarte:"Stock tension"},key=JSON.stringify([a.nomCarte.toLowerCase(),a.edition.toLowerCase()]);
+  const report={version:2,asOf:date,purchase:{version:2,shortlist:[key]},cards:{[key]:{name:a.nomCarte,edition:a.edition,purchase:{level:"stock"}}}};
+  const early=page("admin.html",{cards:[a],stocks:[{...a,observationDate:ago(15),availableCount:200}],prices:[],radarPurchase:report});
+  await early.run("loadStockPriority()");
+  assert.equal(early.run("stockCards.length"),0);
+  assert.match(early.element("stockPriorityHint").textContent,/Prochaine échéance dans 15 j/);
+  const p=page("admin.html",{cards:[a],stocks:[{...a,observationDate:ago(30),availableCount:200}],prices:[],radarPurchase:report});
+  await p.run("loadStockPriority()");
+  assert.equal(p.run("stockCards.length"),1);
+  assert.match(p.run("stockCards[0].selectionReason"),/Tension de stock/);
+  assert.equal(p.posts.length,0);
+});
+
+test("an older decline requests a new stock without creating a purchase alert or repeating superseded observations",async()=>{
+  const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
+  const ago=n=>new Date(Date.parse(date)-n*86400000).toISOString().slice(0,10);
+  const a={...whale,nomCarte:"Older decline"},key=JSON.stringify([a.nomCarte.toLowerCase(),a.edition.toLowerCase()]);
+  const report={version:2,asOf:date,purchase:{version:2,shortlist:[],stockRechecks:{[key]:{name:a.nomCarte,edition:a.edition,date:ago(45)}}},cards:{}};
+  const p=page("admin.html",{cards:[a],stocks:[{...a,observationDate:ago(45),availableCount:200}],prices:[],radarPurchase:report});
+  await p.run("loadStockPriority()");
+  assert.equal(p.run("stockCards.length"),1);
+  assert.match(p.run("stockCards[0].selectionReason"),/Ancienne baisse/);
+  const latest=page("admin.html",{cards:[a],stocks:[{...a,observationDate:ago(30),availableCount:200}],prices:[],radarPurchase:report});
+  await latest.run("loadStockPriority()");
+  assert.equal(latest.run("stockCards.length"),0);
+});
+
+test("reference panel is eligible even when price falls, respects first-read priority and reserves a slot after 60 days",async()=>{
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date());
+  const ago=n=>new Date(Date.parse(today)-n*86400000).toISOString().slice(0,10);
+  const ref={...whale,nomCarte:"Fixed panel",trendPrice:2};
+  const cards=[...Array.from({length:6},(_,i)=>({...whale,nomCarte:"Radar "+i,cardmarketId:100+i})),ref];
+  const k=c=>JSON.stringify([c.nomCarte.toLowerCase(),c.edition.toLowerCase()]);
+  const report={version:2,asOf:today,purchase:{version:2,shortlist:cards.slice(0,6).map(k)},cards:Object.fromEntries(cards.slice(0,6).map(c=>[k(c),{name:c.nomCarte,edition:c.edition,purchase:{level:"market"}}]))};
+  const panel={version:1,cards:[ref]};
+  const base={cards,prices:[],radarPurchase:report,panel};
+  const makeStocks=days=>cards.map(c=>({...c,observationDate:ago(c===ref?days:20),availableCount:200}));
+  const early=page("admin.html",{...base,stocks:makeStocks(59)});await early.run("loadStockPriority()");
+  assert.equal(early.run("stockCards.some(c=>c.referencePanel)"),false);
+  const due=page("admin.html",{...base,stocks:makeStocks(60)});await due.run("loadStockPriority()");
+  assert.equal(due.run("stockCards.length"),5);
+  assert.equal(due.run("stockCards.some(c=>c.referencePanel)"),true);
+  assert.match(due.run("stockCards.find(c=>c.referencePanel).selectionReason"),/Échantillon de référence/);
+  const missing=page("admin.html",{...base,stocks:makeStocks(60).slice(1)});await missing.run("loadStockPriority()");
+  assert.equal(missing.run("stockCards.length"),1);assert.equal(missing.run("stockCards[0].nomCarte"),cards[0].nomCarte);
+  assert.equal(due.posts.length,0);
 });

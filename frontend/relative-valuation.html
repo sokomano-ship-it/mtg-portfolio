@@ -86,6 +86,26 @@
     </div>
     <div id="rv-detail" class="rv-detail" hidden></div>
   </section>
+  <section class="rv-panel" id="rv-stock-validation">
+    <div class="rv-section-head"><div><h2>Validation statistique — stock et prix</h2><p>Le stock apporte-t-il une information sur la hausse du Trend Cardmarket à 30 ou 60 jours ?</p></div></div>
+    <p class="rv-result-note" id="rv-validation-status" role="status">Chargement du dernier calcul quotidien…</p>
+    <p class="rv-result-note" id="rv-validation-panel"></p>
+    <div class="rv-tools">
+      <label>Échantillon <select id="rv-validation-sample"><option value="all">Toutes les impressions relevées</option><option value="panel">Échantillon fixe (30)</option></select></label>
+      <label>Intervalle des relevés <select id="rv-validation-window"><option value="short">7 à 30 jours</option><option value="medium">31 à 90 jours</option><option value="long">91 à 180 jours</option></select></label>
+    </div>
+    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Corrélation stock/prix</th><th>Paires</th><th>Noms</th><th>Semaines</th><th>Spearman ρ</th><th>IC 95 % indicatif</th><th>Lecture</th></tr></thead><tbody id="rv-validation-correlations"><tr><td colspan="7">En attente du calcul.</td></tr></tbody></table></div>
+    <h3>Valeur ajoutée du stock — prix en hausse ou stable</h3>
+    <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Situation / horizon futur</th><th>Signaux / Noms</th><th>Témoins distincts</th><th>Hausse médiane signal</th><th>Hausse médiane témoin</th><th>Excès médian</th><th>IC 95 % indicatif</th><th>Lecture</th></tr></thead><tbody id="rv-validation-matched"><tr><td colspan="8">En attente du calcul.</td></tr></tbody></table></div>
+    <details><summary>Comparer les quatre situations (descriptif)</summary>
+      <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Situation</th><th>Noms à 30 j</th><th>Médiane future 30 j</th><th>Noms à 60 j</th><th>Médiane future 60 j</th></tr></thead><tbody id="rv-validation-groups"></tbody></table></div>
+    </details>
+    <details><summary>Bilan mensuel des relevés comparables (saisonnalité à observer)</summary>
+      <div class="rv-table-wrap"><table class="rv-table"><thead><tr><th>Mois du dernier relevé</th><th>Noms</th><th>Paires</th><th>Stock médian</th><th>Variation médiane des prix</th></tr></thead><tbody id="rv-validation-monthly"></tbody></table></div>
+      <p class="rv-interpretation">Mois de fin de l'intervalle de relevé, pas rendement mensuel. Aucun ajustement saisonnier n'est possible sans plusieurs cycles annuels.</p>
+    </details>
+    <p class="rv-interpretation">ρ négatif : le stock tend à baisser lorsque le prix monte. Le test prospectif utilise uniquement des prix postérieurs au relevé, sans extrapolation. Les témoins sont de même édition, à périodes, stock initial, prix et hausse passée comparables. Les intervalles bootstrap par nom (20 noms et 5 semaines distinctes minimum, 20 témoins distincts pour le test apparié) restent exploratoires et ne corrigent pas la dépendance temporelle, la sélection des cartes ou la saisonnalité. Les stocks ne sont pas des volumes vendus. Aucun effet sur les prix ni les scores.</p>
+  </section>
   <section class="rv-panel rv-evolution" id="rv-evolution">
     <div class="rv-section-head"><div><h2>Évolution historique du prix et du stock d’une même impression</h2><p>Comparer une carte, son édition et sa variante exactes au fil du temps. Indépendant des filtres et de la courbe statistique ci-dessus.</p></div></div>
     <div class="rv-evo-overview">
@@ -172,5 +192,6 @@
 </main>
 <script src="relative-valuation-model.js?v=9"></script>
 <script src="relative-valuation.js?v=10"></script>
+<script src="stock-validation.js?v=1"></script>
 </body>
 </html>
