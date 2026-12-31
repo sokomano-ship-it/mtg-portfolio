@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>MTG Portfolio</title>
-    <link rel="stylesheet" href="style.css?v=20261227-investment">
+    <link rel="stylesheet" href="style.css?v=20261231-card-detail">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
 /* Top 5 — styles existants, panneau fusionné via style.css */
@@ -872,10 +872,6 @@
 
  <aside id="investment-drawer" class="investment-drawer">
 
-    <button class="investment-drawer-close" onclick="closeInvestmentDrawer()">
-        ×
-    </button>
-
     <div id="investment-drawer-header" class="investment-drawer-header">
     <h2 id="investment-drawer-title">Détails</h2>
     <p id="investment-drawer-subtitle" class="muted">
@@ -883,7 +879,7 @@
     </p>
 
     <div id="investment-drawer-score" class="investment-score">
-        Score investissement : -
+        Confiance du modèle : —
     </div>
 </div>
 
@@ -897,6 +893,7 @@
     <button class="investment-drawer-tab" data-investment-panel="model">
         🧠 Modèle
     </button>
+    <button type="button" class="investment-drawer-close" onclick="closeInvestmentDrawer()" aria-label="Fermer la fiche carte" title="Fermer la fiche carte">× Fermer</button>
 </div>
 
 <section id="investment-panel-analysis" class="investment-drawer-panel active">
@@ -947,8 +944,9 @@
     </div>
 
     <div class="detail-chart">
-        <canvas id="investmentChart"></canvas>
+        <canvas id="investmentChart" aria-label="Historique des prix et des relevés de stock"></canvas>
     </div>
+    <p id="investment-chart-note" class="investment-detail-note" role="status"></p>
 
 </section>
 
@@ -1437,7 +1435,8 @@
 
 <script src="api-adapter.js?v=20261227-published"></script>
 <script src="portfolio-performance.js?v=20261227-published"></script>
-<script src="script.js?v=20261227-published-reconciliation"></script>
+<script src="price-observation-priority.js?v=20261231"></script>
+<script src="script.js?v=20261231-card-detail-priorities"></script>
 <script src="radar-backtest.js"></script>
 <script src="radar-catchup.js?v=20261227-stock-signals-v3"></script>
 

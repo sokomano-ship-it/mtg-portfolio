@@ -87,7 +87,7 @@
 <h2>Graphique par état et disponibilité</h2>
 <label><input type="checkbox" id="showTrend" checked onchange="renderSelectedCard()"/> Afficher le Trend Cardmarket (historique réel, si disponible)</label>
 <p class="muted" id="trendHint"></p>
-<p class="muted">Prix en euros à gauche ; stock en exemplaires à droite (points orange aux dates réellement relevées, sans estimation entre les relevés).</p>
+<p class="muted">Prix en euros à gauche ; stock en exemplaires à droite (croix orange aux dates réellement relevées, sans estimation entre les relevés).</p>
 <div class="obs-chart-box" id="chartBox">Charge les données pour afficher le graphique.</div>
 </div>
 <div class="observations-card">
@@ -435,13 +435,16 @@ function renderChart(obsList, stocks) {
     for(const p of trend) svg+=`<circle cx="${x(p.date)}" cy="${y(p.price)}" r="2" fill="${color}"><title>Trend — ${p.date} — ${p.price.toFixed(2)} €</title></circle>`;
   }
   // No line connecting irregular stock counts: only true observations.
-  for(const s of stocks) svg+=`<circle cx="${x(s.observationDate)}" cy="${sy(s.availableCount)}" r="6" fill="${stockColor}" stroke="#151922" stroke-width="1.5"><title>Stock — ${s.observationDate} — ${s.availableCount} exemplaires</title></circle>`;
+  for(const s of stocks) {
+    const cx=x(s.observationDate),cy=sy(s.availableCount),r=5;
+    svg+=`<g class="stock-cross" stroke="${stockColor}" stroke-width="2.8" stroke-linecap="round"><title>Stock — ${s.observationDate} — ${s.availableCount} exemplaires</title><path d="M ${cx-r} ${cy-r} L ${cx+r} ${cy+r} M ${cx-r} ${cy+r} L ${cx+r} ${cy-r}" fill="none"/></g>`;
+  }
   const n=Math.min(dates.length,6),labels=n===1?[dates[0]]:
     [...new Set(Array.from({length:n},(_,i)=>new Date(t0+(t1-t0)*i/(n-1)).toISOString().slice(0,10)))];
   for(const d of labels) svg+=`<text x="${x(d)}" y="${bottom+22}" class="date-label" text-anchor="middle">${d.split("-").reverse().join("/")}</text>`;
   svg+=`<g class="legend" transform="translate(${left},${height-15})">${graphOrder.map((c,i)=>`<text x="${i*66}" class="legend-${c}">● ${c}</text>`).join("")}
      ${trend.length?`<text x="412" fill="${color}">– Trend</text>`:""}
-     ${hasStock?`<text x="540" fill="${stockColor}">● Stock</text>`:""}
+     ${hasStock?`<text x="540" fill="${stockColor}">× Stock</text>`:""}
      </g></svg>`;
   box.innerHTML=svg;
 }

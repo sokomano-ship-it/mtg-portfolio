@@ -112,15 +112,16 @@
 <div class="admin-card">
 <h2>1b. Saisie rapide priorisée des prix — 5 cartes</h2>
 <p class="muted">
-  Priorité aux cartes sans observation, puis aux anomalies Cardmarket
-  nécessitant un contrôle manuel, puis aux cartes pour lesquelles
-  un nouveau relevé améliorera le plus le modèle. Après une première saisie,
+  Priorité absolue aux cartes sans observation. Ensuite, par lot de cinq : normalement deux anomalies Cardmarket,
+  deux références possédées à 20 € ou plus par exemplaire à documenter (six dates réelles, espacées lors des nouvelles saisies d'au moins sept jours,
+  dernier relevé de moins de 90 jours), et une autre référence selon le score de priorité.
+  Les places libres sont redistribuées. Le stock, la quantité et la valeur du lot ne déterminent pas le seuil. Après une première saisie,
   les cartes dont tous les derniers prix saisis par état sont au plus égaux à
   1,00 € et dont le Trend ne dépasse pas 1,00 € ne sont plus proposées.
   En l'absence de Trend propre (ex. FWB), un relevé NM ou EX est nécessaire
   pour cette exclusion ; le Trend indirect ne sert que de signal de remontée.
-  Les cartes déjà observées attendent au moins 14 jours après leur dernier relevé,
-  même en cas d'anomalie persistante. « 5 suivantes » passe le lot actuel jusqu'à demain.
+  Les anomalies et autres réobservations attendent au moins 14 jours après le dernier relevé ;
+  les références à documenter peuvent être proposées après sept jours. « 5 suivantes » passe le lot actuel jusqu'à demain.
 </p>
 <div class="obs-summary" aria-live="polite" style="margin: 14px 0;">
 <div class="obs-summary-card"><span>Cartes sans aucune saisie</span><strong id="statCardsWithoutObservations">—</strong></div>
@@ -283,6 +284,7 @@
 <pre class="admin-log" id="log">Prêt.</pre>
 </div>
 </div>
+<script src="price-observation-priority.js?v=20261231"></script>
 <script>
 let trackedCards = [];
 let observations = [];
@@ -293,6 +295,7 @@ let selectedCardKey = "";
 let observationDataLoaded = false;
 let observationIndex = new Map();
 let observationIds = new Set();
+let observationIndexToday = PriceObservationPriority.today();
 const CHEAP_DEFAULT_SOURCE = "Forfait initialisation 0.02 EUR";
 const QUICK_PRICE_REPEAT_MIN_TREND = 1.00;
 const QUICK_PRICE_BATCH_SIZE = 5;
@@ -311,23 +314,30 @@ function indexObservation(row) {
   const key = cardKey(row);
   let group = observationIndex.get(key);
   if (!group) {
-    group = {rows: [], dates: new Set(), last: null, hasReal: false};
+    group = {rows: [], dates: new Set(), realDates: new Set(), lastRealDate: null, last: null, hasReal: false};
     observationIndex.set(key, group);
   }
   group.rows.push(row);
   if (row.source !== CHEAP_DEFAULT_SOURCE) group.hasReal = true;
   const date = observationDateValue(row);
   if (date) group.dates.add(date.slice(0, 10));
+  const realDate = PriceObservationPriority.realDay(row);
+  if (realDate && realDate <= observationIndexToday) {
+    group.realDates.add(realDate);
+    if (!group.lastRealDate || realDate > group.lastRealDate) group.lastRealDate = realDate;
+  }
   if (!group.last || date.localeCompare(observationDateValue(group.last)) > 0) group.last = row;
   return true;
 }
 function replaceObservations(rows) {
+  observationIndexToday = PriceObservationPriority.today();
   observations = [];
   observationIndex = new Map();
   observationIds = new Set();
   for (const row of rows) if (indexObservation(row)) observations.push(row);
 }
 function appendObservations(rows) {
+  observationIndexToday = PriceObservationPriority.today();
   for (const row of rows) if (indexObservation(row)) observations.push(row);
 }
 function observationGroup(card) {
@@ -453,36 +463,11 @@ function lastObservationForCard(card) {
   return observationGroup(card)?.last || null;
 }
 
-function daysSinceLastObservation(card) {
-  const last =
-    lastObservationForCard(card);
-
-  if (!last) {
-    return Infinity;
-  }
-
-  const rawDate =
-    last.observationDate ||
-    last.date ||
-    last.createdAt ||
-    "";
-
-  const date =
-    new Date(rawDate);
-
-  if (Number.isNaN(date.getTime())) {
-    return 0;
-  }
-
-  return Math.max(
-    0,
-    Math.floor(
-      (Date.now() - date.getTime()) /
-      (1000 * 60 * 60 * 24)
-    )
-  );
+function daysSinceLastObservation(card, now = PriceObservationPriority.today()) {
+  const last = lastObservationForCard(card);
+  if (!last) return Infinity;
+  return PriceObservationPriority.age(observationDateValue(last),now) ?? 0;
 }
-
 
 function observedConditionsForCard(card) {
   return new Set(
@@ -492,19 +477,6 @@ function observedConditionsForCard(card) {
   );
 }
 
-
-function valuePriorityScore(value) {
-    const v = Number(value || 0);
-
-    if (v <= 0) return 0;
-
-    // Score continu de 0 à 20.
-    // 250 € et plus approchent le maximum.
-    return Math.min(
-        20,
-        20 * Math.log1p(v) / Math.log1p(250)
-    );
-}
 
 // Only the quick repeat queue is affected: never change a quote, observation or model.
 function lowValuePriceRepeat(card) {
@@ -652,152 +624,21 @@ function marketMovementForCard(card) {
 }
 
 
-function movementPriorityScore(card) {
-
-    const movement =
-        marketMovementForCard(card);
-
-    /*
-     * Score progressif 0 -> 45.
-     *
-     *  0 % ≈  0 pts
-     *  5 % ≈ 11 pts
-     * 10 % ≈ 23 pts
-     * 15 % ≈ 34 pts
-     * 20 % ≈ 45 pts
-     */
-
-    return Math.min(
-        45,
-        movement / 20 * 45
-    );
-}
-
-function agePriorityScore(card) {
-
-    const age =
-        daysSinceLastObservation(card);
-
-    if (!Number.isFinite(age)) {
-        return 30;
-    }
-
-    /*
-     * Progression continue jusqu'à 120 jours.
-     *
-     *  0 j   =  0 pts
-     * 30 j   ≈  8 pts
-     * 60 j   = 15 pts
-     * 90 j   ≈ 23 pts
-     * 120 j+ = 30 pts
-     */
-
-    return Math.min(
-        30,
-        age / 120 * 30
-    );
-}
-
-
-function modelPriorityForCard(card) {
-
-    const observationCount =
-        observationCountForCard(card);
-
-    const value =
-        currentMarketValueForCard(card);
-
-    const age =
-        daysSinceLastObservation(card);
-
-    const movement =
-        marketMovementForCard(card);
-
-    const valueScore =
-        valuePriorityScore(value);
-
-    const movementScore =
-        movementPriorityScore(card);
-
-    const ageScore =
-        agePriorityScore(card);
-
-    /*
-     * Le nombre de relevés devient seulement
-     * un petit facteur secondaire.
-     *
-     * 1 relevé = 5 pts
-     * 2 relevés = 4 pts
-     * 3 relevés = 3 pts
-     * ...
-     */
-
-    const dataScore =
-        Math.max(
-            0,
-            6 - observationCount
-        );
-
-    const baseScore =
-    movementScore +
-    ageScore +
-    valueScore +
-    dataScore;
-
-/*
- * Pénalité progressive si le dernier relevé
- * est récent.
- *
- *  0 jour  ->   0 % du score
- *  9 jours ->  10 %
- * 18 jours ->  20 %
- * 30 jours ->  33 %
- * 45 jours ->  50 %
- * 60 jours ->  67 %
- * 90 jours -> 100 %
- */
-
-const recencyFactor =
-    Number.isFinite(age)
-        ? Math.min(1, age / 90)
-        : 1;
-
-const score =
-    baseScore * recencyFactor;
-
-    const reasons = [];
-
-    if (movement > 0) {
-        reasons.push(
-            `mouvement ${movement.toFixed(1)} %`
-        );
-    }
-
-    if (Number.isFinite(age)) {
-        reasons.push(
-            `dernier relevé il y a ${age} jours`
-        );
-    }
-
-    if (value > 0) {
-        reasons.push(
-            `valeur ${value.toFixed(2)} €`
-        );
-    }
-
-    reasons.push(
-        `${observationCount} relevé${
-            observationCount > 1 ? "s" : ""
-        }`
-    );
-
-    return {
-        score,
-        value,
-        movement,
-        age,
-        reasons
-    };
+function modelPriorityForCard(card, now = PriceObservationPriority.today()) {
+    const group = observationGroup(card);
+    const days = group?.realDates.size || 0;
+    const last = group?.lastRealDate || null;
+    const elapsed = PriceObservationPriority.age(last,now);
+    const value = Math.max(card.ownedUnitPrice||0,currentMarketValueForCard(card),card.priceQueueMarketTrend||0);
+    const movement = marketMovementForCard(card);
+    const score = PriceObservationPriority.score({elapsed,movement,unit:value,days});
+    const reasons = [
+        elapsed===null ? "aucun relevé réel" : `dernier relevé réel il y a ${elapsed} j`,
+        `${days} date(s) réelle(s)`,
+        ...(value>0?[`valeur ${value.toFixed(2)} €`]:[]),
+        ...(movement>0?[`mouvement ${movement.toFixed(1)} %`]:[])
+    ];
+    return {score,value,movement,age:elapsed,reasons,days,last};
 }
 
 function quickRotationForToday() {
@@ -841,7 +682,7 @@ function loadRandomCards(advance=false) {
       observationCount:
         observationCountForCard(card),
       marketValue:
-        currentMarketValueForCard(card)
+        Math.max(currentMarketValueForCard(card),card.ownedUnitPrice||0)
     }));
 
 
@@ -938,143 +779,38 @@ function loadRandomCards(advance=false) {
     }));
 
 
-  const remainingSlots =
-    QUICK_PRICE_BATCH_SIZE - selectedZero.length;
-
-
   let lowValueSkipped = 0;
-  const alreadyObserved =
-    cardsWithCounts
-        .filter(card => {
-            if (card.observationCount <= 0) return false;
-            if (lowValuePriceRepeat(card)) { lowValueSkipped++; return false; }
-            return (!onlyCheapDefaults(card) || Math.max(card.marketValue,card.priceQueueMarketTrend||0) > 0.15) &&
-                daysSinceLastObservation(card) >= QUICK_PRICE_REPEAT_DAYS;
-        })
-        .map(card => {
-
-            const priority =
-                modelPriorityForCard(card);
-
-            const anomaly =
-                marketAnomalyForCard(card);
-
-            return {
-                ...card,
-
-                marketAnomaly:
-                    anomaly.suspicious,
-
-                marketAnomalyScore:
-                    anomaly.score,
-
-                priorityScore:
-                    priority.score,
-
-                priorityValue:
-                    priority.value,
-
-                selectionReason:
-                    anomaly.suspicious
-                        ? `⚠️ Anomalie Cardmarket · ${anomaly.reason}`
-                        : (
-                            priority.reasons.length
-                                ? priority.reasons.join(" · ")
-                                : "Réobservation utile au modèle"
-                        )
-            };
-        })
-        .sort((a, b) => {
-
-            /*
-             * PRIORITÉ 1 :
-             * anomalie Cardmarket.
-             */
-            if (
-                Boolean(a.marketAnomaly) !==
-                Boolean(b.marketAnomaly)
-            ) {
-                return a.marketAnomaly ? -1 : 1;
-            }
-
-            /*
-             * Entre deux anomalies :
-             * la plus incohérente en premier.
-             */
-            if (
-                a.marketAnomaly &&
-                b.marketAnomaly &&
-                b.marketAnomalyScore !==
-                    a.marketAnomalyScore
-            ) {
-                return (
-                    b.marketAnomalyScore -
-                    a.marketAnomalyScore
-                );
-            }
-
-            /*
-             * Sinon classement modèle actuel.
-             */
-            if (
-                b.priorityScore !==
-                a.priorityScore
-            ) {
-                return (
-                    b.priorityScore -
-                    a.priorityScore
-                );
-            }
-
-            /*
-             * À score identique :
-             * observation la plus ancienne.
-             */
-            const ageA =
-                daysSinceLastObservation(a);
-
-            const ageB =
-                daysSinceLastObservation(b);
-
-            if (ageB !== ageA) {
-                return ageB - ageA;
-            }
-
-            return `${a.nomCarte} ${a.edition} ${a.langue}`
-                .localeCompare(
-                    `${b.nomCarte} ${b.edition} ${b.langue}`
-                );
-        });
-
-  randomCards = [
-    ...selectedZero,
-
-    ...alreadyObserved.slice(
-      0,
-      remainingSlots
-    )
-  ];
-
-
-  renderRandomCards();
-
-
-  if (selectedZero.length > 0) {
-
-    log(
-      `${selectedZero.length} carte(s) sans observation + ` +
-      `${Math.min(remainingSlots, alreadyObserved.length)} carte(s) prioritaires pour le modèle.` +
-      (lowValueSkipped ? ` ${lowValueSkipped} référence(s) de faible valeur déjà saisies écartées.` : "")
-    );
-
-  } else {
-
-    log(
-      (rotation.skipped.size ? `${rotation.skipped.size} carte(s) passées pour aujourd’hui. ` : "Toutes les cartes ont au moins une observation. ") +
-      (randomCards.length ? `${randomCards.length} carte(s) prioritaires proposées.` : "Aucune carte prioritaire à relever actuellement.") +
-      (lowValueSkipped ? ` ${lowValueSkipped} référence(s) de faible valeur déjà saisies écartées.` : "")
-    );
+  const anomalies = [], important = [], regular = [];
+  for (const card of cardsWithCounts) {
+    if (card.observationCount <= 0) continue;
+    if (lowValuePriceRepeat(card)) { lowValueSkipped++; continue; }
+    if (onlyCheapDefaults(card) && Math.max(card.marketValue,card.priceQueueMarketTrend||0,card.ownedUnitPrice||0) <= 0.15) continue;
+    const priority = modelPriorityForCard(card,rotation.day);
+    const target = PriceObservationPriority.target(card.ownedUnitPrice||0,priority.days,priority.last,rotation.day);
+    const sinceAny = daysSinceLastObservation(card,rotation.day);
+    const repeatAllowed = sinceAny >= QUICK_PRICE_REPEAT_DAYS;
+    const buildingAllowed = target.due && sinceAny >= PriceObservationPriority.BUILD_INTERVAL;
+    if (!repeatAllowed && !buildingAllowed) continue;
+    const anomaly = repeatAllowed ? marketAnomalyForCard(card) : {suspicious:false,score:0,reason:""};
+    const reason = target.due ? `Carte ≥ 20 € · ${priority.days}/6 dates réelles · ${target.elapsed===null?"aucune saisie réelle":`dernier relevé il y a ${target.elapsed} j`} · ${target.overdue?"à actualiser":"documentation à compléter"}` : "";
+    const candidate = {...card, priorityScore:priority.score, priorityValue:priority.value,
+      realObservationDays:priority.days, realObservationAge:priority.age,
+      overdue:target.overdue, marketAnomaly:anomaly.suspicious, marketAnomalyScore:anomaly.score,
+      selectionReason:[anomaly.suspicious?`⚠️ Anomalie Cardmarket · ${anomaly.reason}`:"",reason].filter(Boolean).join(" · ") || priority.reasons.join(" · ")};
+    if (anomaly.suspicious) anomalies.push(candidate);
+    if (target.due && buildingAllowed) important.push(candidate);
+    if (repeatAllowed && !anomaly.suspicious && !target.due) regular.push(candidate);
   }
+  const ageSort = (a,b) => (b.realObservationAge??Infinity)===(a.realObservationAge??Infinity)?0:(b.realObservationAge??Infinity)-(a.realObservationAge??Infinity);
+  const tie = (a,b) => b.priorityScore-a.priorityScore || ageSort(a,b) || cardKey(a).localeCompare(cardKey(b));
+  anomalies.sort((a,b)=>b.marketAnomalyScore-a.marketAnomalyScore||tie(a,b));
+  important.sort((a,b)=>Number(b.overdue)-Number(a.overdue)||ageSort(a,b)||tie(a,b));
+  regular.sort(tie);
+  randomCards = PriceObservationPriority.selectBatch(selectedZero,anomalies,important,regular,QUICK_PRICE_BATCH_SIZE);
+  renderRandomCards();
+  log((rotation.skipped.size?`${rotation.skipped.size} carte(s) passées pour aujourd’hui. `:"")+
+      (randomCards.length?`${randomCards.length} carte(s) prioritaires proposées.`:"Aucune carte prioritaire à relever actuellement.")+
+      (lowValueSkipped?` ${lowValueSkipped} référence(s) de faible valeur déjà saisies écartées.`:""));
 }
 
 
@@ -1096,7 +832,7 @@ function renderRandomCards() {
   ${card.langue || "-"}
 
   <div class="muted">
-    ${card.observationCount || 0} relevé(s)
+    ${card.observationCount || 0} relevé(s) · ${observationGroup(card)?.realDates.size||0} date(s) réelle(s)
   </div>
 
   <div class="muted">
@@ -1431,7 +1167,12 @@ async function loadPriceQueueQuotes() {
       const trend = stockPositivePrice(card.trendPrice);
       const direct = stockDirectTrend(card);
       const prev = quotes.get(key)||{};
-      quotes.set(key,{trend:Math.max(trend,prev.trend||0),direct:Math.max(direct,prev.direct||0)});
+      // For tracked-only references, expose the matching published market snapshot
+      // to the existing anomaly detector. Never label an indirect proxy as own data.
+      const snapshot=direct>0&&(!prev.snapshot||direct>prev.direct)
+        ? {trendPrice:direct,avg30:stockPositivePrice(card.avg30),avg7:stockPositivePrice(card.avg7),avg1:stockPositivePrice(card.avg1)}
+        : prev.snapshot;
+      quotes.set(key,{trend:Math.max(trend,prev.trend||0),direct:Math.max(direct,prev.direct||0),snapshot});
     }
   } catch(e) {
     // Portfolio and observed-grade fallback stay usable if this export is missing.
@@ -1476,6 +1217,7 @@ function dedupePortfolioCards(cards) {
       avg30: card.avg30 || card.avg30Price || 0,
       avg7: card.avg7 || card.avg7Price || 0,
       avg1: card.avg1 || card.avg1Price || 0,
+      ownedUnitPrice: PriceObservationPriority.unitPrice(card),
       sourceType: "portfolio",
       priceMode: "automatic"
     };
@@ -1484,6 +1226,7 @@ function dedupePortfolioCards(cards) {
     if (!key.replaceAll("|", "")) return;
 
     if (!map.has(key)) map.set(key, normalized);
+    else map.get(key).ownedUnitPrice = Math.max(map.get(key).ownedUnitPrice,normalized.ownedUnitPrice);
   });
 
   return [...map.values()].sort((a, b) =>
@@ -1522,7 +1265,7 @@ function rebuildSelectableCards() {
 
   allSelectableCards = [...map.values()].map(card=>{
     const quote=priceQueueQuotes.get(cardKey(card));
-    return {...card,priceQueueMarketTrend:Math.max(card.priceQueueMarketTrend||0,quote?.trend||0),
+    return {...card,...(card.sourceType==="tracked"?quote?.snapshot||{}:{}),priceQueueMarketTrend:Math.max(card.priceQueueMarketTrend||0,quote?.trend||0),
       priceQueueDirectTrend:Math.max(card.priceQueueDirectTrend||0,quote?.direct||0)};
   }).sort((a, b) =>
     `${a.nomCarte} ${a.edition} ${a.langue}`.localeCompare(

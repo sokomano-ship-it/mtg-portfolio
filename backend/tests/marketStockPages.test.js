@@ -26,7 +26,7 @@ function page(file, options={}) {
       appendChild(){},focus(){},style:{}});
     return elements.get(id);
   }
-  const ctx=vm.createContext({console:{log(){}},URL,Intl,Date,Map,Set,
+  const ctx=vm.createContext({PriceObservationPriority:require("../../frontend/price-observation-priority"),console:{log(){}},URL,Intl,Date,Map,Set,
     document:{getElementById:element,createElement:()=>({appendChild(){},setAttribute(){},addEventListener(){}})},
     localStorage:{getItem:()=>null,setItem(){}},confirm:()=>true,
     fetch:async (url,opts)=>{
@@ -87,6 +87,8 @@ test("observation chart and table combine actual dates; stock is independent of 
   assert.equal(p.element("summaryStockChange").textContent,"-55.6 %");
   assert.equal(p.run("selectedRows.length"),4);
   assert.match(p.element("chartBox").innerHTML,/Stock — 2026-06-03 — 450 exemplaires/);
+  assert.match(p.element("chartBox").innerHTML,/class="stock-cross"/);
+  assert.match(p.element("chartBox").innerHTML,/>× Stock<\/text>/);
   assert.match(p.element("chartBox").innerHTML,/NM — 2026-06-01 — 12.50 €/);
   assert.match(p.element("chartBox").innerHTML,/Trend — 2026-10-03 — 25.00 €/);
   p.element("conditionFilter").value="NM";

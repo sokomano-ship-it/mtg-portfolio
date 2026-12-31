@@ -16,7 +16,7 @@ function page(cards,observations,options={}) {
     if(!elements.has(id))elements.set(id,{value:"",innerHTML:"",textContent:"",style:{},appendChild(){},focus(){}});
     return elements.get(id);
   };
-  const ctx=vm.createContext({console:{log(){}},URL,Intl,Date,Map,Set,document:{
+  const ctx=vm.createContext({PriceObservationPriority:require("../../frontend/price-observation-priority"),console:{log(){}},URL,Intl,Date,Map,Set,document:{
     getElementById:element,createElement:()=>({}),createDocumentFragment:()=>({appendChild(){}})},
     localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},confirm:options.confirm||(()=>true),
     fetch:async(url,opts={})=>{
@@ -228,4 +228,50 @@ test("API validates entire batch before atomic write, returns actual saved obser
   assert.equal(calls.length,1);
   assert.equal((await invoke("POST",{type:"addConditionObservations",...c})).data.count,6);
   assert.equal(calls.length,2);
+});
+
+test("five price entries reserve slots for anomalies, expensive owned references and ordinary cards",async()=>{
+  const past=d=>new Date(Date.parse(require("../../frontend/price-observation-priority").today())-d*86400000).toISOString().slice(0,10);
+  const a=[0,1,2].map(i=>({...card(i),trendPrice:10,avg30:2,estimatedPrice:10}));
+  const expensive=[3,4,5].map(i=>({...card(i),trendPrice:10,estimatedPrice:i===3?20:25}));
+  const normal=[6,7].map(i=>({...card(i),trendPrice:5,estimatedPrice:5,quantity:500}));
+  const duplicate={...expensive[0],estimatedPrice:4,etat:"PO"};
+  const all=[...a,duplicate,...expensive,...normal];
+  const observations=[...a.map(c=>row(c,5,{observationDate:past(15),observedMinPrice:5})),
+    ...expensive.map((c,i)=>row(c,5,{observationDate:past(i===0?90:i===1?7:6),observedMinPrice:10})),
+    ...normal.map((c,i)=>row(c,5,{observationDate:past(150+i),observedMinPrice:5}))];
+  const p=page(all,observations);
+  await p.run("loadPortfolio()");await p.run("loadData()");p.run("loadRandomCards()");
+  const output=JSON.parse(p.run("JSON.stringify(randomCards)"));
+  assert.equal(output.length,5);
+  assert.equal(output.filter(c=>c.marketAnomaly).length,2);
+  assert.deepEqual(output.slice(2,4).map(c=>c.nomCarte),[expensive[0].nomCarte,expensive[1].nomCarte]);
+  assert.ok(normal.some(c=>c.nomCarte===output[4].nomCarte));
+  assert.equal(p.run("allSelectableCards.find(c=>c.nomCarte==='Card 3').ownedUnitPrice"),20);
+  assert.equal(p.run("allSelectableCards.find(c=>c.nomCarte==='Card 6').ownedUnitPrice"),5);
+});
+test("date objective counts real distinct days, excludes default, resumes at 90 days",async()=>{
+  const P=require("../../frontend/price-observation-priority");
+  const past=d=>new Date(Date.parse(P.today())-d*86400000).toISOString().slice(0,10);
+  const c=[0,1,2].map(i=>({...card(i),estimatedPrice:35,trendPrice:2}));
+  const obs=(card,days)=>days.map((d,i)=>row(card,i,{observationDate:past(d),observedMinPrice:12}));
+  const observations=[...obs(c[0],[7,14,21,28,35]),row(c[0],5,{observationDate:past(7),observedMinPrice:15}),
+    row(c[0],6,{observationDate:past(100),source:defaultSource,observedMinPrice:.02}),
+    ...obs(c[1],[7,14,21,28,35,42]),...obs(c[2],[90,100,110,120,130,140])];
+  const p=page(c,observations);await p.run("loadPortfolio()");await p.run("loadData()");p.run("loadRandomCards()");
+  const output=JSON.parse(p.run("JSON.stringify(randomCards)"));
+  assert.deepEqual(output.map(x=>x.nomCarte),[c[2].nomCarte,c[0].nomCarte]);
+  assert.equal(output[1].realObservationDays,5);
+  assert.equal(output[0].realObservationDays,6);
+});
+test("tracked-only published anomalies remain eligible, but a proxy is not represented as a direct quote",async()=>{
+  const a={...card(0),estimatedPrice:50,trendPrice:10,avg30:2,usesExternalReference:false};
+  const b={...card(1),edition:"Foreign White Bordered",trendPrice:10,avg30:2,usesExternalReference:true};
+  const p=page([], [row(a,5,{observedMinPrice:10}),row(b,5,{observedMinPrice:10})],{trackedCards:[a,b],watchlist:[a,b]});
+  await p.run("loadPortfolio()");await p.run("loadData()");p.run("loadRandomCards()");
+  const output=JSON.parse(p.run("JSON.stringify(randomCards)"));
+  assert.equal(output[0].nomCarte,a.nomCarte);
+  assert.equal(output[0].marketAnomaly,true);
+  assert.equal(output[0].ownedUnitPrice,undefined);
+  assert.equal(output[1].marketAnomaly,false);
 });

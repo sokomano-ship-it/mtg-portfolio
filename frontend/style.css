@@ -5830,3 +5830,49 @@ body.edition-checklist-page .checklist-wrap h2 {margin-top:0;}
 .investment-table-wrapper th:nth-child(5) { max-width:64px; }
 .investment-lot-delta { font-size:11px; }
 #investment-data-note { font-size:11px; }
+
+/* Fiche investissement : toolbar distincte, jamais recouverte par les périodes. */
+.investment-drawer .investment-drawer-tabs {
+    top: 0;
+    z-index: 4;
+    align-items: stretch;
+    flex-wrap: wrap;
+    margin-top: .65rem;
+    padding: .65rem 0;
+}
+.investment-drawer .investment-drawer-tab { flex: 1 1 65px; min-width: 0; }
+.investment-drawer .investment-drawer-close {
+    position: static;
+    float: none;
+    flex: 0 0 auto;
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 8px;
+    background: #243044;
+    padding: .35rem .65rem;
+    font-size: .85rem;
+    font-weight: 700;
+}
+.investment-drawer .investment-drawer-close:hover { background: #394d69; }
+.investment-drawer .investment-drawer-header { padding-right: 0; }
+.investment-drawer #investment-panel-chart .portfolio-period-top {
+    position: static;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+}
+.investment-drawer #investment-panel-chart .detail-chart {
+    position: relative;
+    height: clamp(300px, 52vh, 500px);
+    min-height: 300px;
+    margin-top: .65rem;
+}
+.investment-drawer #investmentChart { max-height: none; }
+.investment-detail-note { color: #b7c5d9; font-size: .8rem; line-height: 1.45; margin: .55rem 0; }
+.investment-detail-kpis { display: grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap: .45rem; margin: .65rem 0; }
+.investment-detail-kpis > div { background:#202636; border:1px solid #2e3b4f; border-radius:8px; padding:.55rem .65rem; min-width:0; }
+.investment-detail-kpis small { display:block; color:#b7c5d9; font-size:.75rem; margin-bottom:.2rem; }
+.investment-detail-kpis strong { display:block; font-size:.92rem; overflow-wrap:anywhere; }
+.investment-detail-kpis .stock-kpi strong { color:#ffb454; }
+.investment-detail-performance { display:grid; grid-template-columns:repeat(auto-fit,minmax(80px,1fr)); gap:.45rem; }
+.investment-detail-performance > div { background:#202636; padding:.45rem .6rem; border-radius:7px; }
+.investment-detail-performance small { display:block; color:#b7c5d9; }
+.investment-detail-performance strong { font-size:.88rem; }

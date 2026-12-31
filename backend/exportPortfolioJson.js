@@ -8,6 +8,8 @@ const { buildNmOpportunities } = require("./opportunityScoring");
 const { protectItalianExport } = require("./pricingEngine/italianPricingState");
 const portfolioPerformanceEngine = require("../frontend/portfolio-performance");
 const publishedPortfolioHistory = require("./publishedPortfolioHistory");
+const {loadStocks} = require("./marketStockStore");
+const {buildDetailObservationIndex} = require("./cardDetailObservations");
 
 const outputDir = path.join(__dirname, "..", "frontend", "data");
 const MODEL_START_DATE = "2026-09-13";
@@ -1597,6 +1599,19 @@ fs.mkdirSync(
     }
 );
 
+// One stock read per export, never one remote query per card.
+let observations = null, stocks = null;
+try {
+    if (fs.existsSync(marketObservationsFile)) observations = readMarketObservations();
+} catch (error) {
+    console.warn("Dates des saisies indisponibles :", error.message);
+}
+try {
+    stocks = await loadStocks(turso);
+} catch (error) {
+    console.warn("Stocks de la fiche carte indisponibles :", error.message);
+}
+const detailObservations = buildDetailObservationIndex(observations, stocks);
 const cardDetailsIndex = {};
 
     for (const card of cards) {
@@ -1650,6 +1665,7 @@ const cardDetailsIndex = {};
      const cardDetail = {
     card,
     history,
+    ...detailObservations.forCard(card),
     performance: {
         perf7d: perf(7),
         perf30d: perf(30),

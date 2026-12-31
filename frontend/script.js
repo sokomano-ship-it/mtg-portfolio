@@ -145,6 +145,8 @@ function toggleCollectionEdition(key) {
 }
 
 let investmentChart = null;
+let activeInvestmentDetail = null;
+let investmentDetailRequest = 0;
 let investmentChartPeriod = "3m";
 let portfolioChart = null;
 let valueBucketChart = null;
@@ -737,6 +739,7 @@ function setupInvestmentDrawerTabs() {
             if (panel) {
                 panel.classList.add("active");
             }
+            if (target === "chart" && activeInvestmentDetail) renderInvestmentChart(selectedInvestmentCardId);
         });
     });
 }
@@ -8428,158 +8431,159 @@ function openInvestmentDrawer() {
 
 function closeInvestmentDrawer() {
     const drawer = document.getElementById("investment-drawer");
-    if (drawer) {
-        drawer.classList.remove("visible");
+    if (drawer) drawer.classList.remove("visible");
+    ++investmentDetailRequest;
+    selectedInvestmentCardId = null;
+    activeInvestmentDetail = null;
+    if (investmentChart) { investmentChart.destroy(); investmentChart=null; }
+}
+
+function investmentDateLabel(date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return "—";
+    const time = Date.parse(date);
+    if (!Number.isFinite(time)) return "—";
+    const today = new Intl.DateTimeFormat("sv-SE", {timeZone:"Europe/Paris"}).format(new Date());
+    const age = Math.floor((Date.parse(today)-time)/86400000);
+    const label = date.split("-").reverse().join("/");
+    return age >= 0 ? label + (age === 0 ? " · aujourd’hui" : ` · ${age} j`) : label;
+}
+
+function investmentEvidence(detail) {
+    const price = detail?.priceObservations;
+    const stocks = Array.isArray(detail?.stockHistory) ? detail.stockHistory : null;
+    const last = stocks?.at(-1), previous = stocks?.at(-2);
+    let change = "—";
+    if (last && previous) {
+        const delta = last.availableCount - previous.availableCount;
+        const sign = delta > 0 ? "+" : "";
+        change = `${sign}${delta} ex.`;
+        if (previous.availableCount > 0) {
+            change += ` (${formatOptionalPercent(100 * delta / previous.availableCount)})`;
+        }
     }
+    return {
+        price, stocks, last, previous, change,
+        priceDate: price ? (price.lastDate ? investmentDateLabel(price.lastDate) : "Jamais") : "Indisponible",
+        stockDate: stocks ? (last ? investmentDateLabel(last.date) : "Jamais") : "Indisponible"
+    };
 }
 
-function calculateInvestmentScore(card) {
-    const confidence = Number(card.confidence || 0);
-    const observationDays = Number(card.observationDaysCount || 0);
-
-    const confidenceScore = Math.min(confidence, 100);
-    const observationScore = Math.min(observationDays * 10, 100);
-
-    const performanceScore = Math.max(
-        0,
-        Math.min(
-            100,
-            50 + Number(card.perf30d || card.perf7d || 0)
-        )
-    );
-
-    return Math.round(
-        confidenceScore * 0.5 +
-        observationScore * 0.25 +
-        performanceScore * 0.25
-    );
+function investmentPriorityUnit(card) {
+    const identity = PriceObservationPriority.key(card);
+    let unit = PriceObservationPriority.unitPrice(card);
+    for (const other of allInvestmentAnalysis) {
+        if (PriceObservationPriority.key(other) === identity)
+            unit = Math.max(unit,PriceObservationPriority.unitPrice(other));
+    }
+    return unit;
 }
 
-function formatStars(score) {
-    const value = Number(score || 0);
-
-    if (value >= 85) return "★★★★★";
-    if (value >= 70) return "★★★★☆";
-    if (value >= 55) return "★★★☆☆";
-    if (value >= 40) return "★★☆☆☆";
-    return "★☆☆☆☆";
-}
-
-function updateInvestmentDrawerHeader(card) {
+function updateInvestmentDrawerHeader(card, detail = null, loading = false) {
     const title = document.getElementById("investment-drawer-title");
     const subtitle = document.getElementById("investment-drawer-subtitle");
     const score = document.getElementById("investment-drawer-score");
-
-    const investmentScore = calculateInvestmentScore(card);
-
-    if (title) {
-        title.textContent = card.nomCarte || "-";
-    }
-
-    if (subtitle) {
-        subtitle.textContent = `${card.edition || "-"} · ${card.langue || "-"} · ${card.etat || "-"} · Qté ${Number(card.quantity || 1)}`;
-    }
-
+    if (title) title.textContent = card.nomCarte || "—";
+    if (subtitle) subtitle.textContent = `${card.edition || "—"} · ${card.langue || "—"} · ${card.etat || "—"} · Qté ${Number(card.quantity || 1)}`;
     if (score) {
-        score.innerHTML = `
-            <strong>${formatStars(investmentScore)}</strong>
-            <span>Score investissement : ${investmentScore} / 100</span>
-        `;
+        const unit = investmentPriorityUnit(card);
+        const c = PriceObservationPriority.confidence(card.confidence,unit,detail?.priceObservations?.lastDate);
+        const fmt = n => n==null ? "—" : Math.round(n)+"/100";
+        const applicable = unit >= PriceObservationPriority.TARGET_PRICE;
+        const freshnessKnown = c.elapsed !== null;
+        const shown = applicable && freshnessKnown ? c.adjusted : c.raw;
+        const label = applicable && freshnessKnown ? "Confiance actualisée" : "Confiance du modèle";
+        const note = applicable ?
+            (loading ? "Actualité du dernier relevé en cours de chargement." :
+             freshnessKnown ? `Indice brut : ${fmt(c.raw)} · ancienneté : ${c.elapsed} j · ${c.penalty ? "−"+c.penalty+" pts" : "pas de décote"}` :
+             "Ancienneté du dernier relevé réel indisponible : indice brut non ajusté.") :
+            "Carte hors objectif de documentation à 20 €.";
+        score.innerHTML = `<strong>${label} : ${fmt(shown)}</strong>
+            <small class="investment-detail-note">${note}<br>Indice de documentation du prix, pas une probabilité ni un signal d’achat.</small>`;
     }
+}
+
+function renderInvestmentDetails(card, detail = null, loading = false) {
+    const container = document.getElementById("investment-details");
+    if (!container) return;
+    const e = investmentEvidence(detail);
+    const pending = loading ? "Chargement…" : null;
+    const kpi = (label,value,stock=false) => `<div${stock ? ' class="stock-kpi"' : ''}><small>${escapeHtml(label)}</small><strong>${escapeHtml(value)}</strong></div>`;
+    const grade = String(card.etat || "NM").toUpperCase();
+    const gradeObservation = e.price?.latestByCondition?.[grade];
+    const target = PriceObservationPriority.target(investmentPriorityUnit(card),e.price?.days||0,e.price?.lastDate);
+    const evidenceTarget = target.eligible && e.price ? `<p class="investment-detail-note">
+        Objectif de documentation (carte possédée ≥ 20 €/ex.) : ${e.price.days}/6 dates réelles minimum ; dernier relevé de moins de 90 j.
+        ${target.due ? "À actualiser dans l’administration." : target.building ? "Documentation en cours (sept jours minimum entre nouvelles saisies prioritaires)." : "Documentation à jour."}
+        ${gradeObservation ? `Dernière saisie ${escapeHtml(grade)} : ${escapeHtml(investmentDateLabel(gradeObservation.date))}.` : `Aucune saisie réelle pour l’état ${escapeHtml(grade)}.`}
+        Six dates ne garantissent pas un indice de 95/100.</p>` : "";
+    const performance = INVESTMENT_HORIZONS.map(h => {
+        const change = getInvestmentPeriodChange(card,h.period);
+        if (!change) return null;
+        const pct = 100 * change.lot / change.previous;
+        return `<div><small>${h.label}</small><strong class="${performanceClass(pct)}">${formatOptionalPercent(pct)}</strong></div>`;
+    }).filter(Boolean).join("");
+    container.innerHTML = `
+        <div class="investment-detail-kpis">
+            ${kpi("Prix modèle / ex.",formatOptionalEuro(card.currentEstimatedPrice))}
+            ${kpi("Valeur du lot",formatOptionalEuro(card.lotValue))}
+            ${kpi("Jours retenus (modèle)",card.observationDaysCount ?? "—")}
+            ${kpi("Dernière saisie prix",pending || e.priceDate)}
+            ${kpi("Stock total",pending || (e.last ? e.last.availableCount.toLocaleString("fr-FR")+" ex." : e.stocks ? "—" : "Indisponible"),true)}
+            ${kpi("Relevés de stock",pending || (e.stocks ? e.stocks.length : "—"),true)}
+            ${kpi("Dernier stock",pending || e.stockDate,true)}
+            ${kpi("Variation dernier intervalle",pending || e.change,true)}
+        </div>
+        <p class="investment-detail-note">Prix : même impression et langue. Stock : même impression, toutes langues et tous états, hors foil.
+        ${e.previous && e.last ? `Comparaison du ${escapeHtml(e.previous.date)} au ${escapeHtml(e.last.date)} ; variation des offres, pas des ventes.` : "Deux relevés réels sont nécessaires pour comparer le stock."}
+        Les relevés publiés sont actualisés au prochain déploiement.</p>
+        ${evidenceTarget}
+        <h3>Performance du prix modèle</h3>
+        <div class="investment-detail-performance">${performance || '<p class="muted">Historique comparable insuffisant.</p>'}</div>
+        <p class="investment-detail-note">Variations historiques, pas prévisions. Les périodes sans historique comparable sont masquées.</p>
+        <details><summary>Détails techniques du modèle</summary>
+            <p class="investment-detail-note"><strong>Modèle :</strong> ${escapeHtml(card.pricingModel || "—")}<br><strong>Source :</strong> ${escapeHtml(card.gradeModelSource || "—")}</p>
+        </details>`;
 }
 
 async function showInvestmentDetails(cardId) {
+    const investmentCard = allInvestmentAnalysis.find(row => Number(row.id) === Number(cardId));
+    if (!investmentCard) return;
+    const request = ++investmentDetailRequest;
     selectedInvestmentCardId = cardId;
+    activeInvestmentDetail = null;
+    if (investmentChart) { investmentChart.destroy(); investmentChart = null; }
     renderInvestmentAnalysis();
     openInvestmentDrawer();
-
-    const investmentCard = allInvestmentAnalysis.find(row =>
-        Number(row.id) === Number(cardId)
-    );
-
-    if (!investmentCard) {
-        console.error("Carte investissement introuvable :", cardId);
-        return;
+    updateInvestmentDrawerHeader(investmentCard,null,true);
+    renderInvestmentDetails(investmentCard,null,true);
+    for (const id of ["investment-model-price","investment-model-reference","investment-model-weights","investment-model-observations","investment-model-ratios","investment-chart-note"]) {
+        const node = document.getElementById(id);
+        if (node) node.textContent = "Chargement…";
     }
-
-    updateInvestmentDrawerHeader(investmentCard);
-
-    const container = document.getElementById("investment-details");
-
-    if (container) {
-        container.innerHTML = `
-            <h3>${escapeHtml(investmentCard.nomCarte || "-")}</h3>
-
-            <p class="muted">
-                ${escapeHtml(investmentCard.edition || "-")} ·
-                ${escapeHtml(investmentCard.langue || "-")} ·
-                ${escapeHtml(investmentCard.etat || "-")} ·
-                Qté ${Number(investmentCard.quantity || 1)}
-            </p>
-
-            <div class="detail-performances">
-                <span>
-                    <strong>Prix modèle</strong><br>
-                    ${formatEuro(investmentCard.currentEstimatedPrice)}
-                </span>
-
-                <span>
-                    <strong>Valeur lot</strong><br>
-                    ${formatEuro(investmentCard.lotValue)}
-                </span>
-
-                <span>
-                    <strong>Confiance</strong><br>
-                    ${
-                        investmentCard.confidence !== null &&
-                        investmentCard.confidence !== undefined
-                            ? `${Number(investmentCard.confidence).toFixed(0)} %`
-                            : "-"
-                    }
-                </span>
-
-                <span>
-                    <strong>Jours observés</strong><br>
-                    ${investmentCard.observationDaysCount ?? "-"}
-                </span>
-            </div>
-
-            <hr>
-
-            <p>
-    <strong>Performance :</strong><br>
-    ${INVESTMENT_HORIZONS.map(h=>`<span class="${performanceClass(investmentCard["perf"+h.period])}">${h.label} : ${getInvestmentPeriodChange(investmentCard,h.period)?formatOptionalPercent(investmentCard["perf"+h.period]):"—"}</span><br>`).join("")}
-</p>
-
-            <hr>
-
-            <p>
-                <strong>Modèle :</strong>
-                ${escapeHtml(investmentCard.pricingModel || "-")}<br>
-
-                <strong>Source :</strong>
-                ${escapeHtml(investmentCard.gradeModelSource || "-")}
-            </p>
-        `;
-    }
-
     try {
-    const detail = await window.apiAdapter.getCardDetail(cardId);
-
-    if (Number(selectedInvestmentCardId) !== Number(cardId)) {
-        return;
+        const detail = await window.apiAdapter.getCardDetail(cardId);
+        if (request !== investmentDetailRequest || Number(selectedInvestmentCardId) !== Number(cardId)) return;
+        if (!detail) throw Error("Fiche indisponible");
+        activeInvestmentDetail = detail;
+        updateInvestmentDrawerHeader(investmentCard,detail);
+        renderInvestmentDetails(investmentCard,detail);
+        renderInvestmentModelCards(detail.card || {},detail);
+        if (document.getElementById("investment-panel-chart")?.classList.contains("active")) {
+            renderInvestmentChart(cardId);
+        }
+    } catch (error) {
+        if (request !== investmentDetailRequest) return;
+        updateInvestmentDrawerHeader(investmentCard);
+        renderInvestmentDetails(investmentCard);
+        for (const id of ["investment-model-price","investment-model-reference","investment-model-weights","investment-model-observations","investment-model-ratios","investment-chart-note"]) {
+            const node = document.getElementById(id);
+            if (node) node.textContent = "Données indisponibles.";
+        }
+        console.error("Erreur chargement détail modèle :",error);
     }
-
-    const modelCard = detail?.card || {};
-
-    renderInvestmentModelCards(modelCard);
-    renderInvestmentChart(cardId);
-} catch (error) {
-    console.error("Erreur chargement détail modèle :", error);
-}
 }
 
-function renderInvestmentModelCards(card) {
+function renderInvestmentModelCards(card, detail = null) {
     if (!card) return;
 
     const condition =
@@ -8608,45 +8612,54 @@ function renderInvestmentModelCards(card) {
         null;
 
     const reliableObservedPrice =
-        card.reliableObservedByCondition?.[condition] ??
-        rawObservedPrice ??
-        null;
+        card.reliableObservedByCondition?.[condition] ?? null;
 
     const reliability =
         card.observationReliabilityByCondition?.[condition] ??
         null;
 
+    const latestGrade = detail?.priceObservations?.latestByCondition?.[condition];
     if (priceContainer) {
         priceContainer.innerHTML = `
             <div class="drawer-grid">
                 <div>Prix estimé</div>
                 <div>${formatOptionalEuro(estimatedPrice)}</div>
 
-                <div>Trend Cardmarket</div>
+                <div>${card.usesExternalReference ? "Trend de référence (proxy)" : "Trend Cardmarket"}</div>
                 <div>${formatOptionalEuro(card.trendPrice)}</div>
 
-                <div>Moyenne 30 jours</div>
+                <div>${card.usesExternalReference ? "Moyenne 30 jours (référence)" : "Moyenne 30 jours"}</div>
                 <div>${formatOptionalEuro(card.avg30)}</div>
 
-                <div>Prix observé brut</div>
+                <div>Dernier prix saisi (${escapeHtml(condition)})</div>
+                <div>${latestGrade ? formatOptionalEuro(latestGrade.price) : "—"}</div>
+
+                <div>Date du dernier prix saisi</div>
+                <div>${latestGrade ? escapeHtml(investmentDateLabel(latestGrade.date)) : "—"}</div>
+
+                <div>Prix brut retenu par le modèle</div>
                 <div>${formatOptionalEuro(rawObservedPrice)}</div>
 
-                <div>Prix observé fiabilisé</div>
+                <div>Repère fiabilisé du modèle</div>
                 <div>${formatOptionalEuro(reliableObservedPrice)}</div>
 
-                <div>Fiabilité de l’état</div>
+                <div>Fiabilité de l’état (indice)</div>
                 <div>${formatReliability(reliability)}</div>
 
-                <div>Confiance globale</div>
+                <div>Confiance brute du modèle (indice)</div>
                 <div>
                     ${
                         card.gradeModelConfidence !== null &&
                         card.gradeModelConfidence !== undefined
-                            ? `${Number(card.gradeModelConfidence).toFixed(0)} %`
-                            : "-"
+                            ? `${Number(card.gradeModelConfidence).toFixed(0)}/100`
+                            : "—"
                     }
                 </div>
             </div>
+            <p class="investment-detail-note">Le dernier prix saisi est un relevé réel. Le repère fiabilisé est calculé par le modèle à partir des données retenues ; il n’est pas nécessairement le dernier prix saisi. La confiance et la fiabilité ne sont pas des probabilités statistiques.</p>
+            <details class="investment-detail-note"><summary>Comment lire la confiance ?</summary>
+                <p>Le modèle standard combine la référence de marché, les jours et observations propres à la carte, et les comparables. Plafonds bayésiens : 0 date = 45, 1 = 60, 2 = 70, 3–5 = 80, 6+ = 95/100. Avec une référence directe, le maximum théorique est 93/100. Les modèles spéciaux ont d’autres règles (italien : au plus 80/100). Pour les cartes possédées à partir de 20 €/ex., l’indice affiché en haut perd 5 points dès 90 jours sans relevé réel, puis 5 points par tranche de 30 jours (maximum 25 points). Cela ne modifie ni le prix, ni le modèle, ni le radar. Le score ne mesure pas une probabilité de hausse ou une marge d’erreur.</p>
+            </details>
         `;
     }
 
@@ -8690,12 +8703,13 @@ function renderInvestmentModelCards(card) {
         const calibration = String(card.gradeModelSource || "").split(" · ").find(part => part.startsWith("Variante :"));
         weightsContainer.innerHTML =
             (calibration ? `<p class="muted">${escapeHtml(calibration)}</p>` : "") +
-            renderBayesianWeights(card.bayesianWeights);
+            renderBayesianWeights(card.bayesianWeights) +
+        '<p class="investment-detail-note">Origine des pondérations des ratios d’état. 100 % Carte signifie que les ratios appris viennent de cette impression et langue, pas que le prix est certain.</p>';
     }
 
     if (observationsContainer) {
         observationsContainer.innerHTML =
-            renderObservationTable(card);
+            renderObservationTable(card, detail);
     }
 
     if (ratiosContainer) {
@@ -8763,7 +8777,7 @@ function renderBayesianWeights(weights) {
     }).join("");
 }
 
-function renderObservationTable(card) {
+function renderObservationTable(card, detail = null) {
     const conditions = ["NM", "EX", "GD", "LP", "PL", "PO"];
 
     const raw =
@@ -8797,9 +8811,10 @@ function renderObservationTable(card) {
             </span>
 
             <span>
-                Fiabilité moyenne :
+                Fiabilité moyenne (indice) :
                 ${formatReliability(card.averageObservationReliability)}
             </span>
+            <span>Dernière saisie réelle : ${escapeHtml(investmentEvidence(detail).priceDate)}</span>
         </div>
 
         <div class="drawer-table-wrapper">
@@ -9047,247 +9062,108 @@ function setupInvestmentChartPeriodButtons() {
     });
 }
 
-async function renderInvestmentChart(cardId) {
-    const ctx = document.getElementById("investmentChart");
-    if (!ctx) return;
-
-    if (investmentChart) {
-        investmentChart.destroy();
+function investmentChartData(detail, period = investmentChartPeriod) {
+    const historyByDate = new Map();
+    const validDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date));
+    for (const row of [...(detail.history || []), ...(detail.estimatedHistory || [])]) {
+        const date = String(row.date || "").slice(0,10);
+        if (!validDate(date) || date < MODEL_START_DATE) continue;
+        historyByDate.set(date,{...historyByDate.get(date),...row,date});
     }
+    const priceRows = [...historyByDate.values()].sort((a,b)=>a.date.localeCompare(b.date));
+    const stocks = Array.isArray(detail.stockHistory) ? detail.stockHistory.filter(row=>
+        validDate(row.date) && Number.isSafeInteger(row.availableCount) && row.availableCount>=0) : [];
+    const allDates = [...priceRows.map(row=>row.date),...stocks.map(row=>row.date)].sort();
+    if (!allDates.length) return {rows:[],stocks:[],dates:[]};
+    // Bounds are derived from actual observations, not the current day.
+    const start = getInvestmentChartPeriodStartDate(allDates.map(date=>({date})),period);
+    let rows = priceRows.filter(row=>!start || row.date>=start);
+    if (period==="all" && rows.length>365) rows=aggregateInvestmentChartRowsWeekly(rows);
+    const visibleStocks = stocks.filter(row=>!start || row.date>=start).sort((a,b)=>a.date.localeCompare(b.date));
+    // Stock dates are never downsampled or interpolated.
+    const dates = [...new Set([...rows.map(row=>row.date),...visibleStocks.map(row=>row.date)])].sort();
+    return {rows, stocks:visibleStocks, dates};
+}
 
+function renderInvestmentChart(cardId) {
+    const ctx = document.getElementById("investmentChart");
+    const note = document.getElementById("investment-chart-note");
+    if (!ctx || !activeInvestmentDetail || Number(selectedInvestmentCardId)!==Number(cardId)) return;
+    if (investmentChart) { investmentChart.destroy(); investmentChart=null; }
+    const detail = activeInvestmentDetail, card=detail.card || {};
+    const condition = String(card.etat || "NM").toUpperCase();
+    const {rows,stocks,dates} = investmentChartData(detail);
+    if (!dates.length) {
+        if (note) note.textContent="Aucune donnée historique sur cette période.";
+        return;
+    }
+    const price = val => val != null && Number.isFinite(Number(val)) && Number(val)>0 ? Number(val) : null;
+    const toPoint=(date,y)=>({x:Date.parse(date),y});
+    const formatDate = ms => new Date(Number(ms)).toLocaleDateString("fr-FR",{timeZone:"UTC",day:"2-digit",month:"2-digit",year:"2-digit"});
+    const datasets=[];
+    function series(label, getter, color) {
+        const data=rows.map(row=>toPoint(row.date,price(getter(row))));
+        if (!data.some(p=>p.y!==null)) return;
+        datasets.push({label,data,yAxisID:"y",borderColor:color,backgroundColor:color,
+            pointRadius:1.6,tension:0,spanGaps:false});
+    }
+    series("Prix modèle (€)",row=>row.estimatedConditionPrice??row.estimatedPrice??row.estimatedByCondition?.[condition],"#43a5ed");
+    const proxy=card.usesExternalReference===true;
+    series(proxy?"Trend référence (€)":"Trend Cardmarket (€)",row=>row.trendPrice,"#e8799a");
+    // Only a genuine avg30 field is a 30-day average. avgPrice is not a substitute.
+    series(proxy?"Moy. 30 j référence (€)":"Moy. 30 j (€)",row=>row.avg30,"#e29952");
+    function reference(label,value,color,dash) {
+        const y=price(value);
+        if(y===null || !rows.length) return;
+        datasets.push({label,data:[toPoint(dates[0],y),toPoint(dates.at(-1),y)],
+            yAxisID:"y",borderColor:color,backgroundColor:color,borderDash:dash,pointRadius:0,pointHoverRadius:0,tension:0});
+    }
+    reference(`Cible actuelle ${condition} (€)`,card.buyTargetByCondition?.[condition],"#ddbc68",[8,6]);
+    reference(`Repère fiabilisé actuel ${condition} (€)`,card.reliableObservedByCondition?.[condition],"#61c7b5",[3,5]);
+    if (stocks.length) datasets.push({
+        label:"Stock (ex.)",data:stocks.map(s=>toPoint(s.date,s.availableCount)),
+        yAxisID:"yStock",showLine:false,spanGaps:false,pointStyle:"crossRot",
+        borderColor:"#ffb454",backgroundColor:"#ffb454",pointBorderWidth:3,
+        pointRadius:6,pointHoverRadius:8,clip:8,order:-1
+    });
+    const hasPrice=datasets.some(d=>d.yAxisID==="y");
+    if (note) {
+        const stockNote = !Array.isArray(detail.stockHistory) ? "Stock indisponible." : stocks.length ? "× orange : stock réel (axe droit), sans liaison entre les relevés." : "Aucun relevé de stock sur cette période.";
+        note.textContent = stockNote + (hasPrice ? " Prix en euros (axe gauche). Les repères en pointillés sont les valeurs actuelles, pas un historique." : "") +
+            (proxy ? " Trend de référence : autre impression." : "");
+    }
     try {
-        const detail = await window.apiAdapter.getCardDetail(cardId);
-
-        if (Number(selectedInvestmentCardId) !== Number(cardId)) {
-    return;
-}
-
-        if (!detail) {
-            investmentChart = null;
-            return;
-        }
-
-        const card = detail.card || {};
-        const history = Array.isArray(detail.history)
-            ? detail.history
-            : [];
-
-        const estimatedHistory = Array.isArray(detail.estimatedHistory)
-            ? detail.estimatedHistory
-            : [];
-
-        const condition =
-            String(card.etat || "NM").toUpperCase();
-
-        const historyByDate = new Map();
-
-        history.forEach(row => {
-            if (!row.date) return;
-
-            historyByDate.set(row.date, {
-                ...row
-            });
-        });
-
-        estimatedHistory.forEach(row => {
-            if (!row.date) return;
-
-            const existing =
-                historyByDate.get(row.date) || {};
-
-            historyByDate.set(row.date, {
-                ...existing,
-                ...row
-            });
-        });
-
-const allChartRows =
-    [...historyByDate.values()]
-        .filter(row =>
-            row.date &&
-            String(row.date)
-                .slice(0, 10) >=
-                MODEL_START_DATE
-        )
-        .sort((a, b) =>
-            String(a.date)
-                .localeCompare(
-                    String(b.date)
-                )
-        );
-
-const chartRows =
-    prepareInvestmentChartRows(
-        allChartRows
-    );
-
-if (!chartRows.length) {
-    investmentChart = null;
-    return;
-}
-
-        const getTrendPrice = row =>
-            row.trendPrice ??
-            null;
-
-        const getAvg30Price = row =>
-            row.avg30 ??
-            null;
-
-        const getEstimatedPrice = row =>
-            row.estimatedConditionPrice ??
-            row.estimatedPrice ??
-            row.estimatedByCondition?.[condition] ??
-            null;
-
-        const currentBuyTarget =
-            card.buyTargetByCondition?.[condition] ??
-            card.buyTargetByCondition?.NM ??
-            null;
-
-        const currentReliableObservation =
-            card.reliableObservedByCondition?.[condition] ??
-            card.observedMinByCondition?.[condition] ??
-            null;
-
-        const datasets = [
-            {
-                label: "Prix modèle (€)",
-                data: chartRows.map(row =>
-                    getEstimatedPrice(row)
-                ),
-                tension: 0.3,
-                spanGaps: true
-            },
-            {
-                label: "Trend Cardmarket (€)",
-                data: chartRows.map(row =>
-                    getTrendPrice(row)
-                ),
-                tension: 0.3,
-                spanGaps: true
-            },
-            {
-                label: "Moyenne 30 jours (€)",
-                data: chartRows.map(row =>
-                    getAvg30Price(row)
-                ),
-                tension: 0.3,
-                spanGaps: true
-            }
-        ];
-
-        if (
-            currentBuyTarget !== null &&
-            currentBuyTarget !== undefined
-        ) {
-            datasets.push({
-                label: `Achat cible ${condition} (€)`,
-                data: chartRows.map(() =>
-                    Number(currentBuyTarget)
-                ),
-                tension: 0,
-                pointRadius: 0,
-                borderDash: [8, 6],
-                spanGaps: true
-            });
-        }
-
-        if (
-            currentReliableObservation !== null &&
-            currentReliableObservation !== undefined
-        ) {
-            datasets.push({
-                label: `Observation fiabilisée ${condition} (€)`,
-                data: chartRows.map(() =>
-                    Number(currentReliableObservation)
-                ),
-                tension: 0,
-                pointRadius: 0,
-                borderDash: [3, 5],
-                spanGaps: true
-            });
-        }
-
-        investmentChart = new Chart(ctx, {
-            type: "line",
-
-            data: {
-                labels: chartRows.map(row => row.date),
-                datasets
-            },
-
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-
-                interaction: {
-                    mode: "index",
-                    intersect: false
+        investmentChart = new Chart(ctx,{
+            type:"line",data:{datasets},
+            options:{
+                responsive:true,maintainAspectRatio:false,
+                interaction:{mode:"nearest",axis:"x",intersect:false},
+                plugins:{
+                    legend:{labels:{color:"#f5f5f5",usePointStyle:true,boxWidth:10}},
+                    tooltip:{callbacks:{
+                        title(items){return items.length?formatDate(items[0].parsed.x):"";},
+                        label(context){
+                            const v=context.parsed.y;
+                            if(v==null)return context.dataset.label+": —";
+                            return context.dataset.label+": "+(context.dataset.yAxisID==="yStock"?v.toLocaleString("fr-FR")+" ex.":formatEuro(v));
+                        }
+                    }}
                 },
-
-                plugins: {
-                    legend: {
-                        labels: {
-                            color: "#f5f5f5",
-                            usePointStyle: true,
-                            boxWidth: 10
-                        }
-                    },
-
-                    tooltip: {
-                        callbacks: {
-                            label(context) {
-                                const value = context.parsed.y;
-
-                                if (
-                                    value === null ||
-                                    value === undefined
-                                ) {
-                                    return `${context.dataset.label}: -`;
-                                }
-
-                                return `${context.dataset.label}: ${formatEuro(value)}`;
-                            }
-                        }
-                    }
-                },
-
-                scales: {
-                    x: {
-                        ticks: {
-                            color: "#9da8ba",
-                            maxRotation: 45,
-                            minRotation: 0
-                        },
-
-                        grid: {
-                            color: "rgba(255,255,255,0.1)"
-                        }
-                    },
-
-                    y: {
-                        beginAtZero: false,
-
-                        ticks: {
-                            color: "#9da8ba",
-
-                            callback(value) {
-                                return formatEuro(value);
-                            }
-                        },
-
-                        grid: {
-                            color: "rgba(255,255,255,0.1)"
-                        }
-                    }
+                scales:{
+                    x:{type:"linear", min:Date.parse(dates[0])-(dates.length===1?86400000:0),
+                        max:Date.parse(dates.at(-1))+(dates.length===1?86400000:0),
+                        ticks:{color:"#9da8ba",maxTicksLimit:6,maxRotation:0,callback:formatDate},grid:{color:"rgba(255,255,255,.07)"}},
+                    y:{display:hasPrice,position:"left",beginAtZero:false,title:{display:hasPrice,text:"Prix (€)",color:"#9da8ba"},
+                        ticks:{color:"#9da8ba",callback:formatEuro},grid:{color:"rgba(255,255,255,.10)"}},
+                    yStock:{display:stocks.length>0,position:"right",beginAtZero:true,grace:"10%",suggestedMax:1,
+                        title:{display:stocks.length>0,text:"Stock (ex.)",color:"#ffb454"},
+                        ticks:{color:"#ffb454",precision:0},grid:{drawOnChartArea:false}}
                 }
             }
         });
-
-    } catch (error) {
-        console.error("Erreur graphique investissement :", error);
-        investmentChart = null;
+    } catch(error) {
+        if(note) note.textContent="Graphique indisponible.";
+        console.error("Erreur graphique investissement :",error);
     }
 }
 
